@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - SHELFLIFE_API_TOKEN=${SHELFLIFE_API_TOKEN:-dev-token}
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///data/shelflife.db}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - shelflife-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_TOKEN=${SHELFLIFE_API_TOKEN:-dev-token}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  shelflife-data:
