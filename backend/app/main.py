@@ -1,9 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 
-from app.auth import verify_token
 from app.database import close_db, init_db
+from app.routers import books
 
 
 @asynccontextmanager
@@ -21,6 +21,4 @@ async def health_check():
     return {"status": "ok"}
 
 
-@app.get("/api/v1/books", dependencies=[Depends(verify_token)])
-async def get_books():
-    return {"books": [], "total": 0}
+app.include_router(books.router)

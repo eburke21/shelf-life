@@ -28,6 +28,7 @@ docker-compose.override.yml
 *.swp
 *.swo
 dev-docs/
+.claude/
 
 # OS
 .DS_Store
