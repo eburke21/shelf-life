@@ -1,0 +1,262 @@
+import {
+  Badge,
+  Box,
+  Button,
+  Flex,
+  HStack,
+  Heading,
+  Image,
+  Stack,
+  Text,
+} from "@chakra-ui/react";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { deleteBook, getBook, updateBook } from "../api/books";
+import type { Book, BookStatus } from "../api/types";
+import { toaster } from "../components/Toaster";
+
+const STATUS_OPTIONS: { value: BookStatus; label: string }[] = [
+  { value: "want_to_read", label: "Want to Read" },
+  { value: "reading", label: "Reading" },
+  { value: "finished", label: "Finished" },
+  { value: "abandoned", label: "Abandoned" },
+];
+
+export default function BookDetail() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [book, setBook] = useState<Book | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    setLoading(true);
+    getBook(id)
+      .then(setBook)
+      .catch(() => setBook(null))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  const handleStatusChange = async (newStatus: BookStatus) => {
+    if (!id || !book || newStatus === book.status) return;
+    setUpdating(true);
+    try {
+      const updated = await updateBook(id, { status: newStatus });
+      setBook(updated);
+      toaster.create({
+        title: "Status updated",
+        type: "success",
+      });
+    } catch {
+      toaster.create({ title: "Failed to update status", type: "error" });
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handlePriorityChange = async (priority: number) => {
+    if (!id || !book || priority === book.user_priority) return;
+    setUpdating(true);
+    try {
+      const updated = await updateBook(id, { user_priority: priority });
+      setBook(updated);
+      toaster.create({ title: "Priority updated", type: "success" });
+    } catch {
+      toaster.create({ title: "Failed to update priority", type: "error" });
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!id) return;
+    try {
+      await deleteBook(id);
+      toaster.create({ title: "Book deleted", type: "success" });
+      navigate("/");
+    } catch {
+      toaster.create({ title: "Failed to delete book", type: "error" });
+    }
+  };
+
+  if (loading) {
+    return (
+      <Box maxW="800px" mx="auto" p={6}>
+        <Text>Loading...</Text>
+      </Box>
+    );
+  }
+
+  if (!book) {
+    return (
+      <Box maxW="800px" mx="auto" p={6}>
+        <Text>Book not found.</Text>
+        <Button mt={4} onClick={() => navigate("/")}>
+          Back to Shelf
+        </Button>
+      </Box>
+    );
+  }
+
+  return (
+    <Box maxW="800px" mx="auto" p={6}>
+      <Button variant="ghost" mb={4} onClick={() => navigate("/")}>
+        &larr; Back to Shelf
+      </Button>
+
+      <Flex gap={6} direction={{ base: "column", md: "row" }}>
+        {/* Cover */}
+        {book.cover_url ? (
+          <Image
+            src={book.cover_url}
+            alt={book.title}
+            width="180px"
+            height="260px"
+            objectFit="cover"
+            borderRadius="md"
+            flexShrink={0}
+          />
+        ) : (
+          <Flex
+            width="180px"
+            height="260px"
+            bg="gray.100"
+            borderRadius="md"
+            flexShrink={0}
+            align="center"
+            justify="center"
+          >
+            <Text fontSize="4xl">📖</Text>
+          </Flex>
+        )}
+
+        {/* Details */}
+        <Stack gap={4} flex={1}>
+          <Box>
+            <Heading size="lg">{book.title}</Heading>
+            <Text fontSize="lg" color="fg.muted">
+              {book.author}
+            </Text>
+            {book.page_count && (
+              <Text fontSize="sm" color="fg.muted">
+                {book.page_count} pages
+              </Text>
+            )}
+          </Box>
+
+          {book.description && (
+            <Text fontSize="sm" lineClamp={6}>
+              {book.description}
+            </Text>
+          )}
+
+          {/* Tags */}
+          {book.tags.length > 0 && (
+            <HStack gap={1} flexWrap="wrap">
+              {book.tags.map((tag) => (
+                <Badge key={tag} size="sm" variant="subtle">
+                  {tag}
+                </Badge>
+              ))}
+            </HStack>
+          )}
+
+          {/* Status */}
+          <Box>
+            <Text fontWeight="semibold" mb={2}>
+              Status
+            </Text>
+            <HStack gap={2} flexWrap="wrap">
+              {STATUS_OPTIONS.map((opt) => (
+                <Button
+                  key={opt.value}
+                  size="sm"
+                  variant={book.status === opt.value ? "solid" : "outline"}
+                  onClick={() => handleStatusChange(opt.value)}
+                  disabled={updating}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </HStack>
+          </Box>
+
+          {/* Priority */}
+          <Box>
+            <Text fontWeight="semibold" mb={2}>
+              Priority
+            </Text>
+            <HStack gap={1}>
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Button
+                  key={i}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handlePriorityChange(i)}
+                  disabled={updating}
+                  style={{
+                    color: i <= book.user_priority ? "#D4A574" : "#ccc",
+                    fontSize: "1.25rem",
+                    minWidth: "auto",
+                    padding: "0 2px",
+                  }}
+                >
+                  ★
+                </Button>
+              ))}
+            </HStack>
+          </Box>
+
+          {/* Placeholder for score breakdown (Phase 5) and explanation (Phase 6) */}
+          <Box
+            p={4}
+            borderWidth="1px"
+            borderRadius="md"
+            borderStyle="dashed"
+          >
+            <Text color="fg.muted" fontSize="sm">
+              Score breakdown (Phase 5) and &ldquo;Why Now&rdquo; explanation
+              (Phase 6) will appear here.
+            </Text>
+          </Box>
+
+          {/* Delete */}
+          <Box pt={4} borderTopWidth="1px">
+            {!confirmDelete ? (
+              <Button
+                variant="outline"
+                colorPalette="red"
+                size="sm"
+                onClick={() => setConfirmDelete(true)}
+              >
+                Delete Book
+              </Button>
+            ) : (
+              <HStack gap={2}>
+                <Text fontSize="sm" color="red.500">
+                  Are you sure?
+                </Text>
+                <Button
+                  colorPalette="red"
+                  size="sm"
+                  onClick={handleDelete}
+                >
+                  Yes, Delete
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Cancel
+                </Button>
+              </HStack>
+            )}
+          </Box>
+        </Stack>
+      </Flex>
+    </Box>
+  );
+}

@@ -1,6 +1,10 @@
 import { ChakraProvider } from "@chakra-ui/react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
+import { Toaster } from "./components/Toaster";
+import AddBook from "./pages/AddBook";
+import BookDetail from "./pages/BookDetail";
+import Dashboard from "./pages/Dashboard";
 import { system } from "./theme";
 
 function Placeholder({ name }: { name: string }) {
@@ -17,16 +21,14 @@ function App() {
     <ChakraProvider value={system}>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Placeholder name="Dashboard" />} />
-          <Route path="/add" element={<Placeholder name="Add Book" />} />
-          <Route
-            path="/book/:id"
-            element={<Placeholder name="Book Detail" />}
-          />
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/add" element={<AddBook />} />
+          <Route path="/book/:id" element={<BookDetail />} />
           <Route path="/streaks" element={<Placeholder name="Streaks" />} />
           <Route path="/settings" element={<Placeholder name="Settings" />} />
         </Routes>
       </BrowserRouter>
+      <Toaster />
     </ChakraProvider>
   );
 }
