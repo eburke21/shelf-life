@@ -1,8 +1,10 @@
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
 import type {
   Book,
   BookCreate,
   BookUpdate,
+  ImportPreview,
+  ImportResult,
   SearchResponse,
   ShelfResponse,
 } from "./types";
@@ -38,4 +40,34 @@ export async function updateBook(
 
 export async function deleteBook(id: string): Promise<void> {
   return apiFetch<void>(`/books/${id}`, { method: "DELETE" });
+}
+
+const API_TOKEN = import.meta.env.VITE_API_TOKEN ?? "";
+
+export async function importBooks(
+  file: File,
+  preview: boolean,
+): Promise<ImportPreview | ImportResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(
+    `/api/v1/books/import?preview=${preview}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${API_TOKEN}` },
+      body: formData,
+    },
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      errorData?.detail ?? "UNKNOWN",
+      errorData?.detail ?? response.statusText,
+    );
+  }
+
+  return response.json();
 }

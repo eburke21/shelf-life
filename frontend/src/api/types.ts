@@ -60,3 +60,29 @@ export interface BookUpdate {
   user_priority?: number;
   tags?: string[];
 }
+
+export interface MatchedBook {
+  title: string;
+  author: string;
+  open_library_key: string | null;
+  cover_url: string | null;
+  subjects: string[];
+  page_count: number | null;
+}
+
+export interface ImportPreview {
+  matched: number;
+  skipped_duplicates: number;
+  unmatched: number;
+  unmatched_titles: string[];
+  matched_books: MatchedBook[];
+  preview: true;
+}
+
+export interface ImportResult {
+  imported: number;
+  skipped_duplicates: number;
+  unmatched: number;
+  unmatched_titles: string[];
+  preview: false;
+}

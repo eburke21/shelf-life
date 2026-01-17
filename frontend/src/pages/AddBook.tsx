@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { addBook, searchBooks } from "../api/books";
 import type { BookSearchResult } from "../api/types";
 import { toaster } from "../components/Toaster";
+import ImportWizard from "../components/ImportWizard";
 import { useDebounce } from "../hooks/useDebounce";
 
 export default function AddBook() {
@@ -197,9 +198,7 @@ export default function AddBook() {
         </TabsContent>
 
         <TabsContent value="import">
-          <Text color="fg.muted" textAlign="center" py={8}>
-            CSV import coming in Phase 3
-          </Text>
+          <ImportWizard />
         </TabsContent>
       </TabsRoot>
     </Box>
