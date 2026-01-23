@@ -86,3 +86,29 @@ export interface ImportResult {
   unmatched_titles: string[];
   preview: false;
 }
+
+export interface MoodVector {
+  energy: number;
+  valence: number;
+  cognitive_load: number;
+  preferred_tags: string[];
+  summary: string | null;
+}
+
+export interface MoodLogResponse {
+  id: string;
+  emoji: string;
+  text_input: string | null;
+  energy: number;
+  valence: number;
+  cognitive_load: number;
+  preferred_tags: string[];
+  summary: string | null;
+  created_at: string;
+}
+
+export interface MoodCheckInResponse {
+  mood_log_id: string;
+  mood_vector: MoodVector;
+  used_fallback: boolean;
+}
