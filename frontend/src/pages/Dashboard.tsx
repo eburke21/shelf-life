@@ -2,6 +2,7 @@ import {
   Box,
   Button,
   Flex,
+  HStack,
   Heading,
   Skeleton,
   Stack,
@@ -14,6 +15,8 @@ import {
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import BookCard from "../components/BookCard";
+import MoodCheckIn from "../components/MoodCheckIn";
+import { useMood } from "../hooks/useMood";
 import { useShelf } from "../hooks/useShelf";
 
 const STATUS_TABS = [
@@ -23,11 +26,25 @@ const STATUS_TABS = [
   { value: "finished", label: "Finished" },
 ];
 
+function formatMoodTime(isoString: string): string {
+  const date = new Date(isoString);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60_000);
+  if (diffMins < 1) return "just now";
+  if (diffMins < 60) return `${diffMins}m ago`;
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays}d ago`;
+}
+
 export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(
     undefined,
   );
   const { books, loading, error } = useShelf(statusFilter);
+  const { latest, history, refetch: refetchMood } = useMood();
   const navigate = useNavigate();
 
   const handleTabChange = (details: { value: string }) => {
@@ -36,17 +53,59 @@ export default function Dashboard() {
 
   return (
     <Box maxW="800px" mx="auto" p={6}>
-      {/* Placeholder for mood check-in banner (Phase 4) */}
-      <Box
-        p={4}
-        mb={6}
-        borderWidth="1px"
-        borderRadius="lg"
-        borderStyle="dashed"
-        textAlign="center"
-      >
-        <Text color="fg.muted">Mood check-in coming in Phase 4</Text>
-      </Box>
+      <MoodCheckIn
+        onMoodSubmit={() => {
+          refetchMood();
+        }}
+      />
+
+      {/* Current mood state */}
+      {latest && (
+        <Flex
+          align="center"
+          gap={2}
+          mb={4}
+          p={2}
+          borderRadius="md"
+          bg="gray.50"
+        >
+          <Text fontSize="lg">{latest.emoji}</Text>
+          <Text fontSize="sm" color="fg.muted" flex={1}>
+            {latest.summary ?? "Mood logged"}
+          </Text>
+          <Text fontSize="xs" color="fg.muted">
+            {formatMoodTime(latest.created_at)}
+          </Text>
+        </Flex>
+      )}
+
+      {/* Recent mood history — last 7 emojis */}
+      {history.length > 1 && (
+        <HStack gap={1} mb={4} justify="center">
+          <Text fontSize="xs" color="fg.muted" mr={1}>
+            Recent:
+          </Text>
+          {history.map((log) => (
+            <Text key={log.id} fontSize="md" title={log.created_at}>
+              {log.emoji}
+            </Text>
+          ))}
+        </HStack>
+      )}
+
+      {!latest && (
+        <Box
+          p={3}
+          mb={4}
+          borderRadius="md"
+          bg="blue.50"
+          textAlign="center"
+        >
+          <Text fontSize="sm" color="blue.700">
+            Check in to get personalized rankings
+          </Text>
+        </Box>
+      )}
 
       <Flex justify="space-between" align="center" mb={6}>
         <Heading size="xl">Your Shelf</Heading>
