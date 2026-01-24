@@ -26,6 +26,24 @@ const STATUS_TABS = [
   { value: "finished", label: "Finished" },
 ];
 
+const GETTING_STARTED_STEPS = [
+  {
+    icon: "1",
+    title: "Add books to your shelf",
+    description: "Search by title or import your Goodreads library",
+  },
+  {
+    icon: "2",
+    title: "Check in with your mood",
+    description: "Tell us how you're feeling with a quick emoji tap",
+  },
+  {
+    icon: "3",
+    title: "Get personalized rankings",
+    description: "Your shelf reorders based on what fits your mood right now",
+  },
+];
+
 function formatMoodTime(isoString: string): string {
   const date = new Date(isoString);
   const now = new Date();
@@ -39,11 +57,87 @@ function formatMoodTime(isoString: string): string {
   return `${diffDays}d ago`;
 }
 
+function EmptyShelf() {
+  const navigate = useNavigate();
+
+  return (
+    <Box py={8}>
+      <Stack gap={8} textAlign="center">
+        {/* Hero */}
+        <Box>
+          <Text fontSize="4xl" mb={2}>
+            📚
+          </Text>
+          <Heading size="lg" mb={2}>
+            Welcome to ShelfLife
+          </Heading>
+          <Text color="fg.muted" maxW="400px" mx="auto">
+            Your personal reading companion that learns your mood and surfaces
+            the right book at the right time.
+          </Text>
+        </Box>
+
+        {/* How it works */}
+        <Stack gap={4} maxW="500px" mx="auto" w="full">
+          {GETTING_STARTED_STEPS.map((step) => (
+            <Flex
+              key={step.icon}
+              gap={4}
+              align="flex-start"
+              textAlign="left"
+              p={4}
+              borderWidth="1px"
+              borderRadius="lg"
+            >
+              <Flex
+                w="32px"
+                h="32px"
+                borderRadius="full"
+                bg="navy"
+                color="white"
+                align="center"
+                justify="center"
+                fontSize="sm"
+                fontWeight="bold"
+                flexShrink={0}
+              >
+                {step.icon}
+              </Flex>
+              <Box>
+                <Text fontWeight="semibold" fontSize="sm">
+                  {step.title}
+                </Text>
+                <Text fontSize="sm" color="fg.muted">
+                  {step.description}
+                </Text>
+              </Box>
+            </Flex>
+          ))}
+        </Stack>
+
+        {/* Actions */}
+        <HStack gap={3} justify="center">
+          <Button onClick={() => navigate("/add")} size="lg">
+            Search for Books
+          </Button>
+          <Button
+            onClick={() => navigate("/add")}
+            variant="outline"
+            size="lg"
+          >
+            Import from Goodreads
+          </Button>
+        </HStack>
+      </Stack>
+    </Box>
+  );
+}
+
 export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(
     undefined,
   );
-  const { books, loading, error } = useShelf(statusFilter);
+  const { books, total, loading, error } = useShelf(statusFilter);
   const { latest, history, refetch: refetchMood } = useMood();
   const navigate = useNavigate();
 
@@ -51,16 +145,21 @@ export default function Dashboard() {
     setStatusFilter(details.value === "all" ? undefined : details.value);
   };
 
+  // True empty state — no books at all, not just a filtered view
+  const isFirstVisit = !loading && !error && total === 0 && !statusFilter;
+
   return (
     <Box maxW="800px" mx="auto" p={6}>
-      <MoodCheckIn
-        onMoodSubmit={() => {
-          refetchMood();
-        }}
-      />
+      {!isFirstVisit && (
+        <MoodCheckIn
+          onMoodSubmit={() => {
+            refetchMood();
+          }}
+        />
+      )}
 
       {/* Current mood state */}
-      {latest && (
+      {!isFirstVisit && latest && (
         <Flex
           align="center"
           gap={2}
@@ -80,7 +179,7 @@ export default function Dashboard() {
       )}
 
       {/* Recent mood history — last 7 emojis */}
-      {history.length > 1 && (
+      {!isFirstVisit && history.length > 1 && (
         <HStack gap={1} mb={4} justify="center">
           <Text fontSize="xs" color="fg.muted" mr={1}>
             Recent:
@@ -93,7 +192,7 @@ export default function Dashboard() {
         </HStack>
       )}
 
-      {!latest && (
+      {!isFirstVisit && !latest && (
         <Box
           p={3}
           mb={4}
@@ -109,55 +208,58 @@ export default function Dashboard() {
 
       <Flex justify="space-between" align="center" mb={6}>
         <Heading size="xl">Your Shelf</Heading>
-        <Button onClick={() => navigate("/add")}>Add Books</Button>
+        {!isFirstVisit && (
+          <Button onClick={() => navigate("/add")}>Add Books</Button>
+        )}
       </Flex>
 
-      <TabsRoot defaultValue="all" onValueChange={handleTabChange}>
-        <TabsList mb={4}>
+      {isFirstVisit ? (
+        <EmptyShelf />
+      ) : (
+        <TabsRoot defaultValue="all" onValueChange={handleTabChange}>
+          <TabsList mb={4}>
+            {STATUS_TABS.map((tab) => (
+              <TabsTrigger key={tab.value} value={tab.value}>
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
           {STATUS_TABS.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value}>
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+            <TabsContent key={tab.value} value={tab.value}>
+              {loading && (
+                <Stack gap={3}>
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} height="100px" borderRadius="lg" />
+                  ))}
+                </Stack>
+              )}
 
-        {STATUS_TABS.map((tab) => (
-          <TabsContent key={tab.value} value={tab.value}>
-            {loading && (
-              <Stack gap={3}>
-                {[1, 2, 3].map((i) => (
-                  <Skeleton key={i} height="100px" borderRadius="lg" />
-                ))}
-              </Stack>
-            )}
-
-            {error && (
-              <Text color="red.500" textAlign="center" py={8}>
-                {error}
-              </Text>
-            )}
-
-            {!loading && !error && books.length === 0 && (
-              <Box textAlign="center" py={12}>
-                <Text color="fg.muted" mb={4}>
-                  No books yet. Start building your shelf!
+              {error && (
+                <Text color="red.500" textAlign="center" py={8}>
+                  {error}
                 </Text>
-                <Button onClick={() => navigate("/add")}>
-                  Search for Books
-                </Button>
-              </Box>
-            )}
+              )}
 
-            {!loading && !error && (
-              <Stack gap={3}>
-                {books.map((book) => (
-                  <BookCard key={book.id} book={book} />
-                ))}
-              </Stack>
-            )}
-          </TabsContent>
-        ))}
-      </TabsRoot>
+              {!loading && !error && books.length === 0 && (
+                <Box textAlign="center" py={8}>
+                  <Text color="fg.muted">
+                    No books with this status yet.
+                  </Text>
+                </Box>
+              )}
+
+              {!loading && !error && (
+                <Stack gap={3}>
+                  {books.map((book) => (
+                    <BookCard key={book.id} book={book} />
+                  ))}
+                </Stack>
+              )}
+            </TabsContent>
+          ))}
+        </TabsRoot>
+      )}
     </Box>
   );
 }

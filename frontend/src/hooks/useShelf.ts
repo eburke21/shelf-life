@@ -4,6 +4,7 @@ import type { Book } from "../api/types";
 
 export function useShelf(statusFilter?: string) {
   const [books, setBooks] = useState<Book[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -13,6 +14,7 @@ export function useShelf(statusFilter?: string) {
     try {
       const data = await getShelf(statusFilter);
       setBooks(data.books);
+      setTotal(data.total);
     } catch {
       setError("Failed to load shelf");
     } finally {
@@ -24,5 +26,5 @@ export function useShelf(statusFilter?: string) {
     fetchBooks();
   }, [fetchBooks]);
 
-  return { books, loading, error, refetch: fetchBooks };
+  return { books, total, loading, error, refetch: fetchBooks };
 }
