@@ -9,6 +9,7 @@ from app.models.book import (
     ShelfResponse,
 )
 from app.services import book_service
+from app.services.seed_service import seed_library
 
 router = APIRouter(prefix="/api/v1/books", dependencies=[Depends(verify_token)])
 
@@ -37,6 +38,12 @@ async def create_book(book: BookCreate):
                 },
             ) from None
         raise
+
+
+@router.post("/seed", status_code=201)
+async def seed_books():
+    added = await seed_library()
+    return {"added": added, "message": f"Seeded {added} books"}
 
 
 @router.get("", response_model=ShelfResponse)

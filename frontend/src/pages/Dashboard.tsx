@@ -14,8 +14,10 @@ import {
 } from "@chakra-ui/react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { seedLibrary } from "../api/books";
 import BookCard from "../components/BookCard";
 import MoodCheckIn from "../components/MoodCheckIn";
+import { toaster } from "../components/Toaster";
 import { useMood } from "../hooks/useMood";
 import { useShelf } from "../hooks/useShelf";
 
@@ -57,8 +59,29 @@ function formatMoodTime(isoString: string): string {
   return `${diffDays}d ago`;
 }
 
-function EmptyShelf() {
+function EmptyShelf({ onSeed }: { onSeed: () => void }) {
   const navigate = useNavigate();
+  const [seeding, setSeeding] = useState(false);
+
+  const handleSeed = async () => {
+    setSeeding(true);
+    try {
+      const result = await seedLibrary();
+      toaster.create({
+        title: `Added ${result.added} books`,
+        description: "Your sample library is ready to explore",
+        type: "success",
+      });
+      onSeed();
+    } catch {
+      toaster.create({
+        title: "Failed to seed library",
+        type: "error",
+      });
+    } finally {
+      setSeeding(false);
+    }
+  };
 
   return (
     <Box py={8}>
@@ -127,6 +150,15 @@ function EmptyShelf() {
           >
             Import from Goodreads
           </Button>
+          <Button
+            onClick={handleSeed}
+            variant="outline"
+            size="lg"
+            loading={seeding}
+            loadingText="Seeding…"
+          >
+            Seed Sample Library
+          </Button>
         </HStack>
       </Stack>
     </Box>
@@ -137,7 +169,7 @@ export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(
     undefined,
   );
-  const { books, total, loading, error } = useShelf(statusFilter);
+  const { books, total, loading, error, refetch } = useShelf(statusFilter);
   const { latest, history, refetch: refetchMood } = useMood();
   const navigate = useNavigate();
 
@@ -214,7 +246,7 @@ export default function Dashboard() {
       </Flex>
 
       {isFirstVisit ? (
-        <EmptyShelf />
+        <EmptyShelf onSeed={refetch} />
       ) : (
         <TabsRoot defaultValue="all" onValueChange={handleTabChange}>
           <TabsList mb={4}>

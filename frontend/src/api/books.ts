@@ -42,6 +42,12 @@ export async function deleteBook(id: string): Promise<void> {
   return apiFetch<void>(`/books/${id}`, { method: "DELETE" });
 }
 
+export async function seedLibrary(): Promise<{ added: number; message: string }> {
+  return apiFetch<{ added: number; message: string }>("/books/seed", {
+    method: "POST",
+  });
+}
+
 const API_TOKEN = import.meta.env.VITE_API_TOKEN ?? "";
 
 export async function importBooks(
