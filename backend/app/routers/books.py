@@ -46,8 +46,13 @@ async def seed_books():
     return {"added": added, "message": f"Seeded {added} books"}
 
 
-@router.get("", response_model=ShelfResponse)
-async def get_books(status: str | None = Query(default=None)):
+@router.get("")
+async def get_books(
+    status: str | None = Query(default=None),
+    ranked: bool = Query(default=False),
+):
+    if ranked:
+        return await book_service.get_ranked_shelf(status=status)
     books = await book_service.get_books(status=status)
     return ShelfResponse(books=books, total=len(books))
 

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database import close_db, init_db
-from app.routers import books, import_router, mood
+from app.routers import books, import_router, mood, ranking
 
 
 @asynccontextmanager
@@ -24,3 +24,4 @@ async def health_check():
 app.include_router(books.router)
 app.include_router(import_router.router)
 app.include_router(mood.router)
+app.include_router(ranking.router)

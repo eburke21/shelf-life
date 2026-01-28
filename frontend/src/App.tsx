@@ -5,6 +5,7 @@ import { Toaster } from "./components/Toaster";
 import AddBook from "./pages/AddBook";
 import BookDetail from "./pages/BookDetail";
 import Dashboard from "./pages/Dashboard";
+import Settings from "./pages/Settings";
 import { system } from "./theme";
 
 function Placeholder({ name }: { name: string }) {
@@ -25,7 +26,7 @@ function App() {
           <Route path="/add" element={<AddBook />} />
           <Route path="/book/:id" element={<BookDetail />} />
           <Route path="/streaks" element={<Placeholder name="Streaks" />} />
-          <Route path="/settings" element={<Placeholder name="Settings" />} />
+          <Route path="/settings" element={<Settings />} />
         </Routes>
       </BrowserRouter>
       <Toaster />

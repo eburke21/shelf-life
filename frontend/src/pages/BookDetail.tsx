@@ -11,8 +11,9 @@ import {
 } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { deleteBook, getBook, updateBook } from "../api/books";
-import type { Book, BookStatus } from "../api/types";
+import { deleteBook, getBook, getShelf, updateBook } from "../api/books";
+import type { Book, BookStatus, RankedBook } from "../api/types";
+import ScoreBreakdown from "../components/ScoreBreakdown";
 import { toaster } from "../components/Toaster";
 
 const STATUS_OPTIONS: { value: BookStatus; label: string }[] = [
@@ -29,6 +30,7 @@ export default function BookDetail() {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [rankedData, setRankedData] = useState<RankedBook | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -37,6 +39,15 @@ export default function BookDetail() {
       .then(setBook)
       .catch(() => setBook(null))
       .finally(() => setLoading(false));
+
+    getShelf(undefined, true)
+      .then((data) => {
+        const match = data.books.find((b) => b.id === id);
+        if (match && "weighted_breakdown" in match && match.weighted_breakdown) {
+          setRankedData(match as RankedBook);
+        }
+      })
+      .catch(() => {});
   }, [id]);
 
   const handleStatusChange = async (newStatus: BookStatus) => {
@@ -209,18 +220,27 @@ export default function BookDetail() {
             </HStack>
           </Box>
 
-          {/* Placeholder for score breakdown (Phase 5) and explanation (Phase 6) */}
-          <Box
-            p={4}
-            borderWidth="1px"
-            borderRadius="md"
-            borderStyle="dashed"
-          >
-            <Text color="fg.muted" fontSize="sm">
-              Score breakdown (Phase 5) and &ldquo;Why Now&rdquo; explanation
-              (Phase 6) will appear here.
-            </Text>
-          </Box>
+          {/* Score breakdown */}
+          {rankedData?.weighted_breakdown &&
+          rankedData?.final_score != null ? (
+            <Box p={4} borderWidth="1px" borderRadius="md">
+              <ScoreBreakdown
+                breakdown={rankedData.weighted_breakdown}
+                finalScore={rankedData.final_score}
+              />
+            </Box>
+          ) : (
+            <Box
+              p={4}
+              borderWidth="1px"
+              borderRadius="md"
+              borderStyle="dashed"
+            >
+              <Text color="fg.muted" fontSize="sm">
+                Check in with your mood to see score breakdown
+              </Text>
+            </Box>
+          )}
 
           {/* Delete */}
           <Box pt={4} borderTopWidth="1px">

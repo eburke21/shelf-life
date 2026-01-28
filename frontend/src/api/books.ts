@@ -5,6 +5,7 @@ import type {
   BookUpdate,
   ImportPreview,
   ImportResult,
+  RankedShelfResponse,
   SearchResponse,
   ShelfResponse,
 } from "./types";
@@ -22,9 +23,16 @@ export async function addBook(book: BookCreate): Promise<Book> {
   return apiFetch<Book>("/books", { method: "POST", body: book });
 }
 
-export async function getShelf(status?: string): Promise<ShelfResponse> {
-  const params = status ? `?status=${encodeURIComponent(status)}` : "";
-  return apiFetch<ShelfResponse>(`/books${params}`);
+export async function getShelf(
+  status?: string,
+  ranked?: boolean,
+): Promise<ShelfResponse | RankedShelfResponse> {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (ranked) params.set("ranked", "true");
+  const query = params.toString();
+  const path = query ? `/books?${query}` : "/books";
+  return apiFetch<ShelfResponse | RankedShelfResponse>(path);
 }
 
 export async function getBook(id: string): Promise<Book> {

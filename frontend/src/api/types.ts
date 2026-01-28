@@ -87,6 +87,51 @@ export interface ImportResult {
   preview: false;
 }
 
+export interface ScoreBreakdown {
+  mood_match: number;
+  recency_decay: number;
+  user_priority: number;
+  tag_similarity: number;
+  genre_saturation: number;
+}
+
+export interface WeightedBreakdown {
+  mood_match: number;
+  recency_decay: number;
+  user_priority: number;
+  tag_similarity: number;
+  diversity_penalty: number;
+}
+
+export interface RankedBook extends Book {
+  rank: number | null;
+  final_score: number | null;
+  score_breakdown: ScoreBreakdown | null;
+  weighted_breakdown: WeightedBreakdown | null;
+  top_factor: string | null;
+}
+
+export interface MoodContext {
+  last_mood: string;
+  mood_summary: string | null;
+  checked_in_at: string;
+}
+
+export interface RankedShelfResponse {
+  books: RankedBook[];
+  total: number;
+  mood_context: MoodContext | null;
+}
+
+export interface RankingConfig {
+  mood_match_weight: number;
+  recency_weight: number;
+  user_priority_weight: number;
+  tag_similarity_weight: number;
+  diversity_penalty_weight: number;
+  half_life_days: number;
+}
+
 export interface MoodVector {
   energy: number;
   valence: number;

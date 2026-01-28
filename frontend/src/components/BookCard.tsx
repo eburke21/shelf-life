@@ -1,7 +1,7 @@
 import { Badge, Box, Flex, HStack, Image, Text } from "@chakra-ui/react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import type { Book } from "../api/types";
+import type { RankedBook } from "../api/types";
 
 const STATUS_COLORS: Record<string, string> = {
   want_to_read: "blue",
@@ -17,23 +17,54 @@ const STATUS_LABELS: Record<string, string> = {
   abandoned: "Abandoned",
 };
 
+const RANK_STYLES: Record<number, { bg: string; color: string }> = {
+  1: { bg: "yellow.400", color: "yellow.900" },
+  2: { bg: "gray.300", color: "gray.700" },
+  3: { bg: "orange.300", color: "orange.800" },
+};
+
+function RankBadge({ rank }: { rank: number }) {
+  const style = RANK_STYLES[rank] ?? { bg: "gray.100", color: "gray.600" };
+  return (
+    <Flex
+      w="28px"
+      h="28px"
+      borderRadius="full"
+      bg={style.bg}
+      color={style.color}
+      align="center"
+      justify="center"
+      fontSize="xs"
+      fontWeight="bold"
+      flexShrink={0}
+    >
+      {rank}
+    </Flex>
+  );
+}
+
 function PriorityStars({ priority }: { priority: number }) {
   return (
     <HStack gap={0}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <Text key={i} fontSize="xs" color={i <= priority ? "amber" : "gray.300"}>
-          \u2605
+        <Text
+          key={i}
+          fontSize="xs"
+          color={i <= priority ? "amber" : "gray.300"}
+        >
+          {"\u2605"}
         </Text>
       ))}
     </HStack>
   );
 }
 
-export default function BookCard({ book }: { book: Book }) {
+export default function BookCard({ book }: { book: RankedBook }) {
   const navigate = useNavigate();
 
   return (
     <motion.div
+      layout
       whileHover={{ y: -2 }}
       transition={{ duration: 0.15 }}
       style={{ cursor: "pointer" }}
@@ -49,6 +80,8 @@ export default function BookCard({ book }: { book: Book }) {
         shadow="sm"
         _hover={{ shadow: "md" }}
       >
+        {book.rank != null && <RankBadge rank={book.rank} />}
+
         {book.cover_url ? (
           <Image
             src={book.cover_url}
@@ -71,7 +104,7 @@ export default function BookCard({ book }: { book: Book }) {
             justify="center"
           >
             <Text fontSize="2xl" color="gray.400">
-              📖
+              {"📖"}
             </Text>
           </Flex>
         )}
@@ -91,7 +124,28 @@ export default function BookCard({ book }: { book: Book }) {
               {STATUS_LABELS[book.status] ?? book.status}
             </Badge>
             <PriorityStars priority={book.user_priority} />
+            {book.top_factor && (
+              <Badge size="sm" variant="subtle" colorPalette="blue">
+                {book.top_factor}
+              </Badge>
+            )}
           </HStack>
+          {book.final_score != null && (
+            <Box
+              mt={1}
+              h="4px"
+              bg="gray.100"
+              borderRadius="full"
+              overflow="hidden"
+            >
+              <Box
+                h="full"
+                bg="navy"
+                borderRadius="full"
+                style={{ width: `${Math.round(book.final_score * 100)}%` }}
+              />
+            </Box>
+          )}
         </Box>
       </Flex>
     </motion.div>

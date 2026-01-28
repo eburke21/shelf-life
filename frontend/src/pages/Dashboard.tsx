@@ -12,7 +12,8 @@ import {
   TabsTrigger,
   Text,
 } from "@chakra-ui/react";
-import { useState } from "react";
+import { AnimatePresence, LayoutGroup } from "framer-motion";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { seedLibrary } from "../api/books";
 import BookCard from "../components/BookCard";
@@ -89,7 +90,7 @@ function EmptyShelf({ onSeed }: { onSeed: () => void }) {
         {/* Hero */}
         <Box>
           <Text fontSize="4xl" mb={2}>
-            📚
+            {"📚"}
           </Text>
           <Heading size="lg" mb={2}>
             Welcome to ShelfLife
@@ -155,7 +156,7 @@ function EmptyShelf({ onSeed }: { onSeed: () => void }) {
             variant="outline"
             size="lg"
             loading={seeding}
-            loadingText="Seeding…"
+            loadingText="Seeding..."
           >
             Seed Sample Library
           </Button>
@@ -169,12 +170,27 @@ export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(
     undefined,
   );
-  const { books, total, loading, error, refetch } = useShelf(statusFilter);
+  const [ranked, setRanked] = useState(false);
+  const { books, total, loading, error, refetch } = useShelf(
+    statusFilter,
+    ranked,
+  );
   const { latest, history, refetch: refetchMood } = useMood();
   const navigate = useNavigate();
 
+  // Enable ranked mode when a mood exists
+  useEffect(() => {
+    if (latest) setRanked(true);
+  }, [latest]);
+
   const handleTabChange = (details: { value: string }) => {
     setStatusFilter(details.value === "all" ? undefined : details.value);
+  };
+
+  const handleMoodSubmit = () => {
+    refetchMood();
+    // Setting ranked triggers useShelf to refetch with ranked=true
+    setRanked(true);
   };
 
   // True empty state — no books at all, not just a filtered view
@@ -182,13 +198,7 @@ export default function Dashboard() {
 
   return (
     <Box maxW="800px" mx="auto" p={6}>
-      {!isFirstVisit && (
-        <MoodCheckIn
-          onMoodSubmit={() => {
-            refetchMood();
-          }}
-        />
-      )}
+      {!isFirstVisit && <MoodCheckIn onMoodSubmit={handleMoodSubmit} />}
 
       {/* Current mood state */}
       {!isFirstVisit && latest && (
@@ -241,7 +251,16 @@ export default function Dashboard() {
       <Flex justify="space-between" align="center" mb={6}>
         <Heading size="xl">Your Shelf</Heading>
         {!isFirstVisit && (
-          <Button onClick={() => navigate("/add")}>Add Books</Button>
+          <HStack gap={2}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate("/settings")}
+            >
+              Settings
+            </Button>
+            <Button onClick={() => navigate("/add")}>Add Books</Button>
+          </HStack>
         )}
       </Flex>
 
@@ -282,11 +301,15 @@ export default function Dashboard() {
               )}
 
               {!loading && !error && (
-                <Stack gap={3}>
-                  {books.map((book) => (
-                    <BookCard key={book.id} book={book} />
-                  ))}
-                </Stack>
+                <LayoutGroup>
+                  <AnimatePresence mode="popLayout">
+                    <Stack gap={3}>
+                      {books.map((book) => (
+                        <BookCard key={book.id} book={book} />
+                      ))}
+                    </Stack>
+                  </AnimatePresence>
+                </LayoutGroup>
               )}
             </TabsContent>
           ))}

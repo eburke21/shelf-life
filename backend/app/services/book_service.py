@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from app.database import get_db
 from app.models.book import (
@@ -247,6 +248,119 @@ async def delete_book(book_id: str) -> bool:
     return True
 
 
+async def get_recent_finished_genres(limit: int = 5) -> list[str]:
+    """Get primary genre (first tag) of recently finished books."""
+    db = await get_db()
+    cursor = await db.execute(
+        """SELECT b.id FROM books b
+        WHERE b.status = 'finished'
+        ORDER BY b.finished_at DESC
+        LIMIT ?""",
+        (limit,),
+    )
+    rows = await cursor.fetchall()
+    genres = []
+    for row in rows:
+        tags = await _get_tags_for_book(row["id"])
+        if tags:
+            genres.append(tags[0].lower())
+    return genres
+
+
+async def get_ranked_shelf(
+    status: str | None = None,
+) -> object:
+    """Get shelf with ranking scores applied based on latest mood."""
+    from app.models.mood import MoodVector
+    from app.models.ranking import (
+        MoodContext,
+        RankedBookResponse,
+        RankedShelfResponse,
+    )
+    from app.services import ranking_config_service
+    from app.services.mood_service import get_latest_mood
+    from app.services.ranking_engine import BookForRanking, rank_shelf
+
+    books = await get_books(status=status)
+    latest_mood = await get_latest_mood()
+
+    if not latest_mood:
+        ranked_books = [
+            RankedBookResponse(**book.model_dump()) for book in books
+        ]
+        return RankedShelfResponse(books=ranked_books, total=len(ranked_books))
+
+    config = await ranking_config_service.get_config()
+    recent_genres = await get_recent_finished_genres()
+
+    books_for_ranking = [
+        BookForRanking(
+            id=b.id,
+            title=b.title,
+            author=b.author,
+            cover_url=b.cover_url,
+            description=b.description,
+            page_count=b.page_count,
+            open_library_key=b.open_library_key,
+            google_books_id=b.google_books_id,
+            user_priority=b.user_priority,
+            status=b.status,
+            added_at=b.added_at,
+            last_interacted_at=b.last_interacted_at,
+            finished_at=b.finished_at,
+            tags=b.tags,
+        )
+        for b in books
+    ]
+
+    mood_vector = MoodVector(
+        energy=latest_mood.energy,
+        valence=latest_mood.valence,
+        cognitive_load=latest_mood.cognitive_load,
+        preferred_tags=latest_mood.preferred_tags,
+        summary=latest_mood.summary,
+    )
+
+    ranked = rank_shelf(books_for_ranking, mood_vector, config, recent_genres)
+
+    ranked_books = [
+        RankedBookResponse(
+            id=rb.id,
+            title=rb.title,
+            author=rb.author,
+            cover_url=rb.cover_url,
+            description=rb.description,
+            page_count=rb.page_count,
+            open_library_key=rb.open_library_key,
+            google_books_id=rb.google_books_id,
+            user_priority=rb.user_priority,
+            status=rb.status,
+            added_at=rb.added_at,
+            last_interacted_at=rb.last_interacted_at,
+            finished_at=rb.finished_at,
+            tags=rb.tags,
+            rank=rb.rank,
+            final_score=rb.final_score,
+            score_breakdown=rb.score_breakdown,
+            weighted_breakdown=rb.weighted_breakdown,
+            top_factor=rb.top_factor,
+        )
+        for rb in ranked
+    ]
+
+    mood_context = MoodContext(
+        last_mood=latest_mood.emoji,
+        mood_summary=latest_mood.summary,
+        checked_in_at=latest_mood.created_at,
+    )
+
+    return RankedShelfResponse(
+        books=ranked_books,
+        total=len(ranked_books),
+        mood_context=mood_context,
+    )
+
+
 async def _get_tags_for_book(book_id: str) -> list[str]:
     db = await get_db()
     cursor = await db.execute("SELECT tag FROM book_tags WHERE book_id = ?", (book_id,))
@@ -254,7 +368,7 @@ async def _get_tags_for_book(book_id: str) -> list[str]:
     return [row["tag"] for row in rows]
 
 
-def _row_to_response(row: any, tags: list[str]) -> BookResponse:
+def _row_to_response(row: Any, tags: list[str]) -> BookResponse:
     return BookResponse(
         id=row["id"],
         title=row["title"],
