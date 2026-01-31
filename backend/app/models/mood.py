@@ -32,3 +32,4 @@ class MoodCheckInResponse(BaseModel):
     mood_log_id: str
     mood_vector: MoodVector
     used_fallback: bool = False
+    explanation_status: str = "none"

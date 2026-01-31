@@ -1,10 +1,14 @@
 """Mood check-in endpoints — submit mood, get latest, get history."""
 
+import logging
+
 from fastapi import APIRouter, Depends, Query
 
 from app.auth import verify_token
 from app.models.mood import MoodCheckInRequest, MoodCheckInResponse, MoodLogResponse
 from app.services import mood_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1/mood",
@@ -24,11 +28,66 @@ async def submit_mood(body: MoodCheckInRequest):
         mood=mood_vector,
         raw_llm_response=raw_response,
     )
+
+    # Generate explanations for top 10 ranked books
+    explanation_status = await _generate_explanations_for_mood(log.id, log.emoji, mood_vector)
+
     return MoodCheckInResponse(
         mood_log_id=log.id,
         mood_vector=mood_vector,
         used_fallback=used_fallback,
+        explanation_status=explanation_status,
     )
+
+
+async def _generate_explanations_for_mood(
+    mood_log_id: str,
+    mood_emoji: str,
+    mood_vector: object,
+) -> str:
+    """Generate and cache explanations for top 10 ranked books after mood check-in."""
+    from app.services.book_service import get_ranked_shelf
+    from app.services.explanation_service import (
+        cache_explanations,
+        generate_explanations_batch,
+    )
+
+    try:
+        shelf = await get_ranked_shelf()
+        books_data = []
+        for book in shelf.books[:10]:  # type: ignore[attr-defined]
+            breakdown = None
+            if book.score_breakdown:  # type: ignore[union-attr]
+                breakdown = book.score_breakdown.model_dump()  # type: ignore[union-attr]
+            books_data.append({
+                "id": book.id,  # type: ignore[union-attr]
+                "title": book.title,  # type: ignore[union-attr]
+                "author": book.author,  # type: ignore[union-attr]
+                "tags": book.tags,  # type: ignore[union-attr]
+                "rank": book.rank,  # type: ignore[union-attr]
+                "final_score": book.final_score,  # type: ignore[union-attr]
+                "top_factor": book.top_factor,  # type: ignore[union-attr]
+                "score_breakdown": breakdown,
+            })
+
+        if not books_data:
+            return "none"
+
+        summary = getattr(mood_vector, "summary", None) or "mood check-in"
+        explanations = await generate_explanations_batch(
+            books=books_data,
+            mood_summary=summary,
+            mood_emoji=mood_emoji,
+        )
+
+        if explanations:
+            await cache_explanations(explanations, mood_log_id)
+            return "ready"
+        return "failed"
+
+    except Exception:
+        logger.exception("Failed to generate explanations after mood check-in")
+        return "failed"
 
 
 @router.get("/latest", response_model=MoodLogResponse | None)
