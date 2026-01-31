@@ -43,6 +43,7 @@ class RankedBookResponse(BaseModel):
     score_breakdown: ScoreBreakdown | None = None
     weighted_breakdown: WeightedBreakdown | None = None
     top_factor: str | None = None
+    explanation: str | None = None
 
 
 class MoodContext(BaseModel):

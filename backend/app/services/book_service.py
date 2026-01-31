@@ -7,6 +7,7 @@ from app.models.book import (
     BookCreate,
     BookResponse,
     BookSearchResult,
+    BookStatus,
     BookUpdate,
     SearchResponse,
 )
@@ -136,7 +137,7 @@ async def create_book(book: BookCreate) -> BookResponse:
         open_library_key=book.open_library_key,
         google_books_id=book.google_books_id,
         user_priority=book.user_priority,
-        status="want_to_read",
+        status=BookStatus.WANT_TO_READ,
         added_at=now,
         last_interacted_at=now,
         tags=tags,
@@ -323,6 +324,12 @@ async def get_ranked_shelf(
 
     ranked = rank_shelf(books_for_ranking, mood_vector, config, recent_genres)
 
+    # Look up cached explanations for this mood session
+    from app.services.explanation_service import get_cached_explanations
+
+    book_ids = [rb.id for rb in ranked]
+    cached = await get_cached_explanations(book_ids, latest_mood.id)
+
     ranked_books = [
         RankedBookResponse(
             id=rb.id,
@@ -344,6 +351,7 @@ async def get_ranked_shelf(
             score_breakdown=rb.score_breakdown,
             weighted_breakdown=rb.weighted_breakdown,
             top_factor=rb.top_factor,
+            explanation=cached[rb.id].explanation if rb.id in cached else None,
         )
         for rb in ranked
     ]
