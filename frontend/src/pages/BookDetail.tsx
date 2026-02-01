@@ -11,7 +11,13 @@ import {
 } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { deleteBook, getBook, getShelf, updateBook } from "../api/books";
+import {
+  deleteBook,
+  getBook,
+  getShelf,
+  refreshExplanations,
+  updateBook,
+} from "../api/books";
 import type { Book, BookStatus, RankedBook } from "../api/types";
 import ScoreBreakdown from "../components/ScoreBreakdown";
 import { toaster } from "../components/Toaster";
@@ -31,6 +37,8 @@ export default function BookDetail() {
   const [updating, setUpdating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [rankedData, setRankedData] = useState<RankedBook | null>(null);
+  const [explanation, setExplanation] = useState<string | null>(null);
+  const [refreshingExplanation, setRefreshingExplanation] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -44,7 +52,11 @@ export default function BookDetail() {
       .then((data) => {
         const match = data.books.find((b) => b.id === id);
         if (match && "weighted_breakdown" in match && match.weighted_breakdown) {
-          setRankedData(match as RankedBook);
+          const ranked = match as RankedBook;
+          setRankedData(ranked);
+          if (ranked.explanation) {
+            setExplanation(ranked.explanation);
+          }
         }
       })
       .catch(() => {});
@@ -89,6 +101,21 @@ export default function BookDetail() {
       navigate("/");
     } catch {
       toaster.create({ title: "Failed to delete book", type: "error" });
+    }
+  };
+
+  const handleRefreshExplanation = async () => {
+    if (!id || refreshingExplanation) return;
+    setRefreshingExplanation(true);
+    try {
+      const result = await refreshExplanations([id]);
+      if (result.explanations.length > 0) {
+        setExplanation(result.explanations[0].explanation);
+      }
+    } catch {
+      toaster.create({ title: "Failed to generate explanation", type: "error" });
+    } finally {
+      setRefreshingExplanation(false);
     }
   };
 
@@ -219,6 +246,30 @@ export default function BookDetail() {
               ))}
             </HStack>
           </Box>
+
+          {/* Explanation */}
+          {rankedData && (
+            <Box p={4} borderWidth="1px" borderRadius="md" bg="blue.50">
+              <Flex justify="space-between" align="center" mb={explanation ? 2 : 0}>
+                <Text fontWeight="semibold" fontSize="sm">
+                  Why read this now?
+                </Text>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={handleRefreshExplanation}
+                  disabled={refreshingExplanation}
+                >
+                  {refreshingExplanation ? "Generating..." : explanation ? "Refresh" : "Generate"}
+                </Button>
+              </Flex>
+              {explanation && (
+                <Text fontSize="sm" fontStyle="italic" color="fg.muted">
+                  {explanation}
+                </Text>
+              )}
+            </Box>
+          )}
 
           {/* Score breakdown */}
           {rankedData?.weighted_breakdown &&

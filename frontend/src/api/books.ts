@@ -3,6 +3,7 @@ import type {
   Book,
   BookCreate,
   BookUpdate,
+  ExplanationRefreshResponse,
   ImportPreview,
   ImportResult,
   RankedShelfResponse,
@@ -48,6 +49,15 @@ export async function updateBook(
 
 export async function deleteBook(id: string): Promise<void> {
   return apiFetch<void>(`/books/${id}`, { method: "DELETE" });
+}
+
+export async function refreshExplanations(
+  bookIds: string[],
+): Promise<ExplanationRefreshResponse> {
+  return apiFetch<ExplanationRefreshResponse>("/explanations/refresh", {
+    method: "POST",
+    body: { book_ids: bookIds },
+  });
 }
 
 export async function seedLibrary(): Promise<{ added: number; message: string }> {

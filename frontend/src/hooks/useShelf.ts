@@ -24,6 +24,8 @@ export function useShelf(statusFilter?: string, ranked?: boolean) {
         weighted_breakdown:
           "weighted_breakdown" in b ? b.weighted_breakdown ?? null : null,
         top_factor: "top_factor" in b ? (b.top_factor as string | null) : null,
+        explanation:
+          "explanation" in b ? (b.explanation as string | null) : null,
       }));
       setBooks(normalizedBooks);
       setTotal(data.total);

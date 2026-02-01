@@ -109,6 +109,17 @@ export interface RankedBook extends Book {
   score_breakdown: ScoreBreakdown | null;
   weighted_breakdown: WeightedBreakdown | null;
   top_factor: string | null;
+  explanation: string | null;
+}
+
+export interface ExplanationRefreshResponse {
+  explanations: {
+    book_id: string;
+    explanation: string;
+    signals_used: string[];
+    created_at: string;
+  }[];
+  failed: string[];
 }
 
 export interface MoodContext {
@@ -156,4 +167,5 @@ export interface MoodCheckInResponse {
   mood_log_id: string;
   mood_vector: MoodVector;
   used_fallback: boolean;
+  explanation_status: string;
 }

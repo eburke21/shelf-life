@@ -1,6 +1,8 @@
 import { Badge, Box, Flex, HStack, Image, Text } from "@chakra-ui/react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { refreshExplanations } from "../api/books";
 import type { RankedBook } from "../api/types";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -61,6 +63,26 @@ function PriorityStars({ priority }: { priority: number }) {
 
 export default function BookCard({ book }: { book: RankedBook }) {
   const navigate = useNavigate();
+  const [localExplanation, setLocalExplanation] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+
+  const explanation = localExplanation ?? book.explanation;
+
+  const handleGenerateExplanation = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (generating) return;
+    setGenerating(true);
+    try {
+      const result = await refreshExplanations([book.id]);
+      if (result.explanations.length > 0) {
+        setLocalExplanation(result.explanations[0].explanation);
+      }
+    } catch {
+      // Silently fail — user can try again
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   return (
     <motion.div
@@ -116,6 +138,42 @@ export default function BookCard({ book }: { book: RankedBook }) {
           <Text fontSize="sm" color="fg.muted">
             {book.author}
           </Text>
+
+          {/* Explanation */}
+          {book.rank != null && (
+            <AnimatePresence mode="wait">
+              {explanation ? (
+                <motion.div
+                  key="explanation"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.3 }}
+                >
+                  <Text
+                    fontSize="xs"
+                    fontStyle="italic"
+                    color="fg.muted"
+                    mt={1}
+                    lineClamp={2}
+                  >
+                    {explanation}
+                  </Text>
+                </motion.div>
+              ) : (
+                <Text
+                  fontSize="xs"
+                  color="blue.500"
+                  mt={1}
+                  cursor="pointer"
+                  _hover={{ textDecoration: "underline" }}
+                  onClick={handleGenerateExplanation}
+                >
+                  {generating ? "Generating..." : "Generate explanation"}
+                </Text>
+              )}
+            </AnimatePresence>
+          )}
+
           <HStack mt={2} gap={2}>
             <Badge
               colorPalette={STATUS_COLORS[book.status] ?? "gray"}
