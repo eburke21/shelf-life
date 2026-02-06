@@ -165,6 +165,14 @@ async def get_books(status: str | None = None) -> list[BookResponse]:
     return books
 
 
+async def get_book_status(book_id: str) -> str | None:
+    """Get a book's current status without logging an interaction."""
+    db = await get_db()
+    cursor = await db.execute("SELECT status FROM books WHERE id = ?", (book_id,))
+    row = await cursor.fetchone()
+    return row["status"] if row else None
+
+
 async def get_book(book_id: str) -> BookResponse | None:
     """Get a single book by ID. Logs a view interaction."""
     db = await get_db()
@@ -286,9 +294,7 @@ async def get_ranked_shelf(
     latest_mood = await get_latest_mood()
 
     if not latest_mood:
-        ranked_books = [
-            RankedBookResponse(**book.model_dump()) for book in books
-        ]
+        ranked_books = [RankedBookResponse(**book.model_dump()) for book in books]
         return RankedShelfResponse(books=ranked_books, total=len(ranked_books))
 
     config = await ranking_config_service.get_config()

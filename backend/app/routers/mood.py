@@ -5,8 +5,8 @@ import logging
 from fastapi import APIRouter, Depends, Query
 
 from app.auth import verify_token
-from app.models.mood import MoodCheckInRequest, MoodCheckInResponse, MoodLogResponse
-from app.services import mood_service
+from app.models.mood import MilestoneInfo, MoodCheckInRequest, MoodCheckInResponse, MoodLogResponse
+from app.services import mood_service, streak_service
 
 logger = logging.getLogger(__name__)
 
@@ -32,11 +32,23 @@ async def submit_mood(body: MoodCheckInRequest):
     # Generate explanations for top 10 ranked books
     explanation_status = await _generate_explanations_for_mood(log.id, log.emoji, mood_vector)
 
+    # Update streak
+    streak_update = await streak_service.record_activity("check_in")
+    milestones = [
+        MilestoneInfo(
+            milestone_type=m.milestone_type,
+            label=m.label,
+            description=m.description,
+        )
+        for m in streak_update.new_milestones
+    ]
+
     return MoodCheckInResponse(
         mood_log_id=log.id,
         mood_vector=mood_vector,
         used_fallback=used_fallback,
         explanation_status=explanation_status,
+        new_milestones=milestones,
     )
 
 
@@ -59,16 +71,18 @@ async def _generate_explanations_for_mood(
             breakdown = None
             if book.score_breakdown:  # type: ignore[union-attr]
                 breakdown = book.score_breakdown.model_dump()  # type: ignore[union-attr]
-            books_data.append({
-                "id": book.id,  # type: ignore[union-attr]
-                "title": book.title,  # type: ignore[union-attr]
-                "author": book.author,  # type: ignore[union-attr]
-                "tags": book.tags,  # type: ignore[union-attr]
-                "rank": book.rank,  # type: ignore[union-attr]
-                "final_score": book.final_score,  # type: ignore[union-attr]
-                "top_factor": book.top_factor,  # type: ignore[union-attr]
-                "score_breakdown": breakdown,
-            })
+            books_data.append(
+                {
+                    "id": book.id,  # type: ignore[union-attr]
+                    "title": book.title,  # type: ignore[union-attr]
+                    "author": book.author,  # type: ignore[union-attr]
+                    "tags": book.tags,  # type: ignore[union-attr]
+                    "rank": book.rank,  # type: ignore[union-attr]
+                    "final_score": book.final_score,  # type: ignore[union-attr]
+                    "top_factor": book.top_factor,  # type: ignore[union-attr]
+                    "score_breakdown": breakdown,
+                }
+            )
 
         if not books_data:
             return "none"

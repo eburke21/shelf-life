@@ -5,10 +5,12 @@ from app.models.book import (
     BookCreate,
     BookResponse,
     BookUpdate,
+    BookUpdateResponse,
+    MilestoneInfo,
     SearchResponse,
     ShelfResponse,
 )
-from app.services import book_service
+from app.services import book_service, streak_service
 from app.services.seed_service import seed_library
 
 router = APIRouter(prefix="/api/v1/books", dependencies=[Depends(verify_token)])
@@ -68,15 +70,37 @@ async def get_book(book_id: str):
     return book
 
 
-@router.patch("/{book_id}", response_model=BookResponse)
+@router.patch("/{book_id}", response_model=BookUpdateResponse)
 async def update_book(book_id: str, update: BookUpdate):
+    # Check current status before update (lightweight — no view interaction logged)
+    old_status = await book_service.get_book_status(book_id)
+    if old_status is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "NOT_FOUND", "message": "Book not found"}},
+        )
+
     book = await book_service.update_book(book_id, update)
     if book is None:
         raise HTTPException(
             status_code=404,
             detail={"error": {"code": "NOT_FOUND", "message": "Book not found"}},
         )
-    return book
+
+    # Record streak activity when a book is newly finished
+    milestones: list[MilestoneInfo] = []
+    if update.status and update.status.value == "finished" and old_status != "finished":
+        streak_update = await streak_service.record_activity("book_complete")
+        milestones = [
+            MilestoneInfo(
+                milestone_type=m.milestone_type,
+                label=m.label,
+                description=m.description,
+            )
+            for m in streak_update.new_milestones
+        ]
+
+    return BookUpdateResponse(**book.model_dump(), new_milestones=milestones)
 
 
 @router.delete("/{book_id}", status_code=204)

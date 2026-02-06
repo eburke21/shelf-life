@@ -45,6 +45,16 @@ class BookResponse(BaseModel):
     tags: list[str] = Field(default_factory=list)
 
 
+class MilestoneInfo(BaseModel):
+    milestone_type: str
+    label: str
+    description: str
+
+
+class BookUpdateResponse(BookResponse):
+    new_milestones: list[MilestoneInfo] = Field(default_factory=list)
+
+
 class BookSearchResult(BaseModel):
     open_library_key: str | None = None
     google_books_id: str | None = None

@@ -1,5 +1,7 @@
 """Pydantic models for mood check-in requests and responses."""
 
+from __future__ import annotations
+
 from pydantic import BaseModel, Field
 
 
@@ -28,8 +30,15 @@ class MoodLogResponse(BaseModel):
     created_at: str
 
 
+class MilestoneInfo(BaseModel):
+    milestone_type: str
+    label: str
+    description: str
+
+
 class MoodCheckInResponse(BaseModel):
     mood_log_id: str
     mood_vector: MoodVector
     used_fallback: bool = False
     explanation_status: str = "none"
+    new_milestones: list[MilestoneInfo] = Field(default_factory=list)
