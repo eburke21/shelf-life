@@ -6,16 +6,8 @@ import AddBook from "./pages/AddBook";
 import BookDetail from "./pages/BookDetail";
 import Dashboard from "./pages/Dashboard";
 import Settings from "./pages/Settings";
+import StreakCenter from "./pages/StreakCenter";
 import { system } from "./theme";
-
-function Placeholder({ name }: { name: string }) {
-  return (
-    <div style={{ padding: "2rem" }}>
-      <h1>{name}</h1>
-      <p>Coming soon...</p>
-    </div>
-  );
-}
 
 function App() {
   return (
@@ -25,7 +17,7 @@ function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/add" element={<AddBook />} />
           <Route path="/book/:id" element={<BookDetail />} />
-          <Route path="/streaks" element={<Placeholder name="Streaks" />} />
+          <Route path="/streaks" element={<StreakCenter />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>
       </BrowserRouter>
