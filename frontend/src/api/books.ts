@@ -3,6 +3,7 @@ import type {
   Book,
   BookCreate,
   BookUpdate,
+  BookUpdateResponse,
   ExplanationRefreshResponse,
   ImportPreview,
   ImportResult,
@@ -43,8 +44,11 @@ export async function getBook(id: string): Promise<Book> {
 export async function updateBook(
   id: string,
   update: BookUpdate,
-): Promise<Book> {
-  return apiFetch<Book>(`/books/${id}`, { method: "PATCH", body: update });
+): Promise<BookUpdateResponse> {
+  return apiFetch<BookUpdateResponse>(`/books/${id}`, {
+    method: "PATCH",
+    body: update,
+  });
 }
 
 export async function deleteBook(id: string): Promise<void> {

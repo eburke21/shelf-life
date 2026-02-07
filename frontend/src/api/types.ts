@@ -163,9 +163,62 @@ export interface MoodLogResponse {
   created_at: string;
 }
 
+export interface MilestoneInfo {
+  milestone_type: string;
+  label: string;
+  description: string;
+}
+
 export interface MoodCheckInResponse {
   mood_log_id: string;
   mood_vector: MoodVector;
   used_fallback: boolean;
   explanation_status: string;
+  new_milestones: MilestoneInfo[];
+}
+
+export interface BookUpdateResponse extends Book {
+  new_milestones: MilestoneInfo[];
+}
+
+export interface ReadingPace {
+  books_per_month: number;
+  avg_days_per_book: number | null;
+  current_book_days: number | null;
+}
+
+export interface NextMilestone {
+  milestone_type: string;
+  label: string;
+  progress: number;
+  target: number;
+}
+
+export interface MilestoneResponse {
+  milestone_type: string;
+  label: string;
+  description: string;
+  achieved_at: string;
+}
+
+export interface StreakStatus {
+  current_streak: number;
+  longest_streak: number;
+  last_active_date: string | null;
+  total_books_finished: number;
+  total_check_ins: number;
+  reading_pace: ReadingPace;
+  milestones: MilestoneResponse[];
+  next_milestone: NextMilestone | null;
+}
+
+export interface LeaderboardRecord {
+  category: string;
+  value: number;
+  achieved_date: string | null;
+  book_title: string | null;
+}
+
+export interface PersonalLeaderboard {
+  records: LeaderboardRecord[];
 }
