@@ -18,7 +18,8 @@ import {
   refreshExplanations,
   updateBook,
 } from "../api/books";
-import type { Book, BookStatus, RankedBook } from "../api/types";
+import type { Book, BookStatus, MilestoneInfo, RankedBook } from "../api/types";
+import MilestoneCelebration from "../components/MilestoneCelebration";
 import ScoreBreakdown from "../components/ScoreBreakdown";
 import { toaster } from "../components/Toaster";
 
@@ -39,6 +40,8 @@ export default function BookDetail() {
   const [rankedData, setRankedData] = useState<RankedBook | null>(null);
   const [explanation, setExplanation] = useState<string | null>(null);
   const [refreshingExplanation, setRefreshingExplanation] = useState(false);
+  const [celebratingMilestone, setCelebratingMilestone] =
+    useState<MilestoneInfo | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -66,12 +69,16 @@ export default function BookDetail() {
     if (!id || !book || newStatus === book.status) return;
     setUpdating(true);
     try {
-      const updated = await updateBook(id, { status: newStatus });
-      setBook(updated);
+      const result = await updateBook(id, { status: newStatus });
+      setBook(result);
       toaster.create({
         title: "Status updated",
         type: "success",
       });
+      // Trigger milestone celebration if any
+      if (result.new_milestones && result.new_milestones.length > 0) {
+        setCelebratingMilestone(result.new_milestones[0]);
+      }
     } catch {
       toaster.create({ title: "Failed to update status", type: "error" });
     } finally {
@@ -140,6 +147,11 @@ export default function BookDetail() {
 
   return (
     <Box maxW="800px" mx="auto" p={6}>
+      <MilestoneCelebration
+        milestone={celebratingMilestone}
+        onDismiss={() => setCelebratingMilestone(null)}
+      />
+
       <Button variant="ghost" mb={4} onClick={() => navigate("/")}>
         &larr; Back to Shelf
       </Button>

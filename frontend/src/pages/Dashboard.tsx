@@ -13,14 +13,18 @@ import {
   Text,
 } from "@chakra-ui/react";
 import { AnimatePresence, LayoutGroup } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { seedLibrary } from "../api/books";
+import type { MilestoneInfo, MoodCheckInResponse } from "../api/types";
 import BookCard from "../components/BookCard";
+import MilestoneCelebration from "../components/MilestoneCelebration";
 import MoodCheckIn from "../components/MoodCheckIn";
+import StreakWidget from "../components/StreakWidget";
 import { toaster } from "../components/Toaster";
 import { useMood } from "../hooks/useMood";
 import { useShelf } from "../hooks/useShelf";
+import { useStreak } from "../hooks/useStreak";
 
 const STATUS_TABS = [
   { value: "all", label: "All" },
@@ -176,7 +180,10 @@ export default function Dashboard() {
     ranked,
   );
   const { latest, history, refetch: refetchMood } = useMood();
+  const { streak, refetch: refetchStreak } = useStreak();
   const navigate = useNavigate();
+  const [celebratingMilestone, setCelebratingMilestone] =
+    useState<MilestoneInfo | null>(null);
 
   // Enable ranked mode when a mood exists
   useEffect(() => {
@@ -187,18 +194,69 @@ export default function Dashboard() {
     setStatusFilter(details.value === "all" ? undefined : details.value);
   };
 
-  const handleMoodSubmit = () => {
-    refetchMood();
-    // Setting ranked triggers useShelf to refetch with ranked=true
-    setRanked(true);
-  };
+  const handleMoodSubmit = useCallback(
+    (response: MoodCheckInResponse) => {
+      refetchMood();
+      refetchStreak();
+      setRanked(true);
+
+      // Trigger milestone celebration if any
+      if (response.new_milestones && response.new_milestones.length > 0) {
+        setCelebratingMilestone(response.new_milestones[0]);
+      }
+    },
+    [refetchMood, refetchStreak],
+  );
+
+  const handleDismissCelebration = useCallback(() => {
+    setCelebratingMilestone(null);
+  }, []);
 
   // True empty state — no books at all, not just a filtered view
   const isFirstVisit = !loading && !error && total === 0 && !statusFilter;
 
   return (
     <Box maxW="800px" mx="auto" p={6}>
+      <MilestoneCelebration
+        milestone={celebratingMilestone}
+        onDismiss={handleDismissCelebration}
+      />
+
       {!isFirstVisit && <MoodCheckIn onMoodSubmit={handleMoodSubmit} />}
+
+      {/* Streak widget */}
+      {!isFirstVisit && streak && streak.current_streak > 0 && (
+        <StreakWidget streak={streak} />
+      )}
+
+      {/* Streak at risk banner */}
+      {!isFirstVisit && streak && streak.current_streak > 0 && streak.last_active_date && (() => {
+        const lastActive = new Date(streak.last_active_date + "T00:00:00");
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const diffDays = Math.floor(
+          (today.getTime() - lastActive.getTime()) / 86_400_000,
+        );
+        // Show warning if last active was yesterday (at risk of losing streak tomorrow)
+        if (diffDays === 1) {
+          return (
+            <Box
+              p={3}
+              mb={4}
+              borderRadius="md"
+              bg="orange.50"
+              borderWidth="1px"
+              borderColor="orange.200"
+            >
+              <Text fontSize="sm" color="orange.700" textAlign="center">
+                {"⚠️"} Don&apos;t lose your {streak.current_streak}-day streak!
+                Check in today to keep it going.
+              </Text>
+            </Box>
+          );
+        }
+        return null;
+      })()}
 
       {/* Current mood state */}
       {!isFirstVisit && latest && (
@@ -252,6 +310,13 @@ export default function Dashboard() {
         <Heading size="xl">Your Shelf</Heading>
         {!isFirstVisit && (
           <HStack gap={2}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate("/streaks")}
+            >
+              Streaks
+            </Button>
             <Button
               variant="ghost"
               size="sm"
