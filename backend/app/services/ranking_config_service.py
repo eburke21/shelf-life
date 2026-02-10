@@ -32,9 +32,7 @@ async def update_config(update: RankingConfigUpdate) -> RankingConfig:
             else current.mood_match_weight
         ),
         "recency_weight": (
-            update.recency_weight
-            if update.recency_weight is not None
-            else current.recency_weight
+            update.recency_weight if update.recency_weight is not None else current.recency_weight
         ),
         "user_priority_weight": (
             update.user_priority_weight
@@ -66,9 +64,7 @@ async def update_config(update: RankingConfigUpdate) -> RankingConfig:
             new_weights[k] = new_weights[k] / total
 
     half_life = (
-        update.half_life_days
-        if update.half_life_days is not None
-        else current.half_life_days
+        update.half_life_days if update.half_life_days is not None else current.half_life_days
     )
 
     db = await get_db()

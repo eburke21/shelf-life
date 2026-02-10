@@ -28,16 +28,18 @@ async def refresh_explanations(body: ExplanationRefreshRequest):
         if not book:
             failed_ids.append(book_id)
             continue
-        books_data.append({
-            "id": book.id,
-            "title": book.title,
-            "author": book.author,
-            "tags": book.tags,
-            "rank": None,
-            "final_score": None,
-            "top_factor": None,
-            "score_breakdown": None,
-        })
+        books_data.append(
+            {
+                "id": book.id,
+                "title": book.title,
+                "author": book.author,
+                "tags": book.tags,
+                "rank": None,
+                "final_score": None,
+                "top_factor": None,
+                "score_breakdown": None,
+            }
+        )
 
     if not books_data:
         return ExplanationRefreshResponse(explanations=[], failed=failed_ids)

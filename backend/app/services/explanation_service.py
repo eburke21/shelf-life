@@ -60,7 +60,7 @@ async def generate_explanations_batch(
     for b in books:
         breakdown = b.get("score_breakdown", {})
         desc = (
-            f"- [{b['id']}] \"{b['title']}\" by {b['author']} "
+            f'- [{b["id"]}] "{b["title"]}" by {b["author"]} '
             f"(rank #{b.get('rank', '?')}, tags: {', '.join(b.get('tags', [])[:5])})"
         )
         if breakdown:
@@ -71,9 +71,8 @@ async def generate_explanations_batch(
             )
         book_descriptions.append(desc)
 
-    user_message = (
-        f"User mood: {mood_emoji} — {mood_summary}\n\n"
-        f"Books to explain:\n" + "\n".join(book_descriptions)
+    user_message = f"User mood: {mood_emoji} — {mood_summary}\n\nBooks to explain:\n" + "\n".join(
+        book_descriptions
     )
 
     try:
@@ -128,7 +127,7 @@ def _truncate_at_sentence(text: str, max_len: int) -> str:
         if last_idx > 0:
             return truncated[: last_idx + 1]
     # No sentence boundary found — hard truncate with ellipsis
-    return truncated[:max_len - 3] + "..."
+    return truncated[: max_len - 3] + "..."
 
 
 # --- Caching ---
