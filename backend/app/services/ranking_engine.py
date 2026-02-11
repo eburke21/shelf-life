@@ -133,30 +133,32 @@ def rank_shelf(
             diversity_penalty=round(-w_diversity, 4),
         )
 
-        scored.append((
-            final_score,
-            RankedBook(
-                id=book.id,
-                title=book.title,
-                author=book.author,
-                cover_url=book.cover_url,
-                description=book.description,
-                page_count=book.page_count,
-                open_library_key=book.open_library_key,
-                google_books_id=book.google_books_id,
-                user_priority=book.user_priority,
-                status=book.status,
-                added_at=book.added_at,
-                last_interacted_at=book.last_interacted_at,
-                finished_at=book.finished_at,
-                tags=book.tags,
-                rank=0,
-                final_score=round(final_score, 4),
-                score_breakdown=raw_breakdown,
-                weighted_breakdown=weighted,
-                top_factor=_top_contributing_factor(weighted),
-            ),
-        ))
+        scored.append(
+            (
+                final_score,
+                RankedBook(
+                    id=book.id,
+                    title=book.title,
+                    author=book.author,
+                    cover_url=book.cover_url,
+                    description=book.description,
+                    page_count=book.page_count,
+                    open_library_key=book.open_library_key,
+                    google_books_id=book.google_books_id,
+                    user_priority=book.user_priority,
+                    status=book.status,
+                    added_at=book.added_at,
+                    last_interacted_at=book.last_interacted_at,
+                    finished_at=book.finished_at,
+                    tags=book.tags,
+                    rank=0,
+                    final_score=round(final_score, 4),
+                    score_breakdown=raw_breakdown,
+                    weighted_breakdown=weighted,
+                    top_factor=_top_contributing_factor(weighted),
+                ),
+            )
+        )
 
     scored.sort(key=lambda x: x[0], reverse=True)
     for i, (_, ranked_book) in enumerate(scored):
