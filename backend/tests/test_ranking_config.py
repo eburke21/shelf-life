@@ -61,7 +61,5 @@ async def test_config_requires_auth(client):
     resp = await client.get("/api/v1/ranking/config")
     assert resp.status_code == 401
 
-    resp = await client.put(
-        "/api/v1/ranking/config", json={"half_life_days": 21.0}
-    )
+    resp = await client.put("/api/v1/ranking/config", json={"half_life_days": 21.0})
     assert resp.status_code == 401

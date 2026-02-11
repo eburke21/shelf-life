@@ -90,9 +90,7 @@ async def test_ranked_with_status_filter(client):
     await _add_book(client, "Want Book", "Author", tags=["science"])
     await _submit_mood(client, "🤓")
 
-    resp = await client.get(
-        "/api/v1/books?status=want_to_read&ranked=true", headers=AUTH
-    )
+    resp = await client.get("/api/v1/books?status=want_to_read&ranked=true", headers=AUTH)
     data = resp.json()
     assert data["total"] == 1
     assert data["books"][0]["title"] == "Want Book"

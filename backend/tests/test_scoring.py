@@ -65,9 +65,7 @@ async def test_tag_similarity_disjoint():
 
 
 async def test_tag_similarity_partial():
-    score = compute_tag_similarity(
-        {"fiction", "thriller", "mystery"}, {"fiction", "romance"}
-    )
+    score = compute_tag_similarity({"fiction", "thriller", "mystery"}, {"fiction", "romance"})
     # Intersection: {fiction} = 1, Union: 4 items
     assert score == pytest.approx(0.25)
 

@@ -45,18 +45,20 @@ SAMPLE_BOOKS = [
     },
 ]
 
-VALID_EXPLANATION_JSON = json.dumps([
-    {
-        "book_id": "book-1",
-        "explanation": "Your adventurous mood pairs perfectly with Dune's epic scope.",
-        "signals_used": ["mood_match", "priority"],
-    },
-    {
-        "book_id": "book-2",
-        "explanation": "A contemplative read that matches your reflective energy.",
-        "signals_used": ["mood_match"],
-    },
-])
+VALID_EXPLANATION_JSON = json.dumps(
+    [
+        {
+            "book_id": "book-1",
+            "explanation": "Your adventurous mood pairs perfectly with Dune's epic scope.",
+            "signals_used": ["mood_match", "priority"],
+        },
+        {
+            "book_id": "book-2",
+            "explanation": "A contemplative read that matches your reflective energy.",
+            "signals_used": ["mood_match"],
+        },
+    ]
+)
 
 
 @pytest.fixture
@@ -208,18 +210,20 @@ async def test_generate_batch_non_list_json(mock_settings):
 @patch("app.services.explanation_service.settings")
 async def test_generate_batch_filters_invalid_book_ids(mock_settings):
     mock_settings.anthropic_api_key = "test-key"
-    bad_response = json.dumps([
-        {
-            "book_id": "book-1",
-            "explanation": "Valid explanation.",
-            "signals_used": ["mood_match"],
-        },
-        {
-            "book_id": "nonexistent-book",
-            "explanation": "Should be filtered out.",
-            "signals_used": [],
-        },
-    ])
+    bad_response = json.dumps(
+        [
+            {
+                "book_id": "book-1",
+                "explanation": "Valid explanation.",
+                "signals_used": ["mood_match"],
+            },
+            {
+                "book_id": "nonexistent-book",
+                "explanation": "Should be filtered out.",
+                "signals_used": [],
+            },
+        ]
+    )
     mock_client = _mock_claude_response(bad_response)
 
     with patch(
@@ -240,13 +244,15 @@ async def test_generate_batch_filters_invalid_book_ids(mock_settings):
 async def test_generate_batch_truncates_long_explanations(mock_settings):
     mock_settings.anthropic_api_key = "test-key"
     long_explanation = "A" * 300 + "."
-    response = json.dumps([
-        {
-            "book_id": "book-1",
-            "explanation": long_explanation,
-            "signals_used": ["mood_match"],
-        },
-    ])
+    response = json.dumps(
+        [
+            {
+                "book_id": "book-1",
+                "explanation": long_explanation,
+                "signals_used": ["mood_match"],
+            },
+        ]
+    )
     mock_client = _mock_claude_response(response)
 
     with patch(
@@ -409,13 +415,15 @@ async def test_refresh_success(mock_settings, client: AsyncClient):
     await _create_mood(client)
     book_id = await _create_book(client, "Dune")
 
-    explanation_json = json.dumps([
-        {
-            "book_id": book_id,
-            "explanation": "Perfect for your current mood.",
-            "signals_used": ["mood_match"],
-        },
-    ])
+    explanation_json = json.dumps(
+        [
+            {
+                "book_id": book_id,
+                "explanation": "Perfect for your current mood.",
+                "signals_used": ["mood_match"],
+            },
+        ]
+    )
     mock_client = _mock_claude_response(explanation_json)
 
     with patch(
