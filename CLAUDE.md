@@ -14,7 +14,7 @@ docker-compose.yml
 
 ## Current State
 
-Phase 5 complete (Ranking Engine). Multi-signal ranking engine dynamically reorders the shelf based on mood match (cosine similarity), recency (exponential decay), priority, tag similarity (Jaccard), and genre diversity penalty. Configurable weights with auto-normalization via Settings page. Score breakdown chart on book detail. Framer Motion animated reordering on mood change. Seed library endpoint for sample data (15 curated books). 135 backend tests passing. Phases 6+ not started.
+Phase 7 complete (Gamification — Streaks, Milestones & Leaderboard). Daily activity streaks with 48h grace period, 9 data-driven milestones (streak + books + genre), personal leaderboard (longest streak, most books/month, most diverse month, fastest read), and reading pace calculator. Streak updates piggybacked on mood check-in and book finish responses. Milestone celebration overlay with spring animations. Streak widget on dashboard with flame scaling, progress bar, streak-at-risk warning. Full Streak Center page with stats, milestone grid, and leaderboard. 190 backend tests passing. Phases 8+ not started.
 
 Spec: `dev-docs/spec.md` | Plan: `dev-docs/plan.md` | Learnings: `dev-docs/key-learnings.md` | Progress: `dev-docs/progress.md`
 
@@ -41,7 +41,7 @@ cd frontend && npm install && npm run dev
 
 ```bash
 # Backend (run from backend/)
-uv run pytest -v                          # 135 tests (auth, DB, API clients, integration, CSV import, mood, ranking)
+uv run pytest -v                          # 190 tests (auth, DB, API clients, integration, CSV import, mood, ranking, explanations, streaks)
 uv run ruff check app/ tests/
 uv run ruff format --check app/ tests/
 uv run mypy app/
@@ -101,6 +101,30 @@ npm run build
 - **WeightSliders component:** Chakra v3 `SliderRoot`/`SliderControl`/`SliderTrack`/`SliderRange`/`SliderThumb` for 5 weights (0–100%) + half-life (7–60 days). Live normalization preview. Reset to Defaults + Save buttons.
 - **Animated shelf reordering:** Framer Motion `layout` prop on BookCard's `motion.div` enables FLIP animation when shelf re-ranks. `LayoutGroup` + `AnimatePresence` in Dashboard coordinate animations. Stable keys (book IDs) required.
 - **Seed library:** `POST /api/v1/books/seed` inserts 15 curated books (5 classic novels, 5 philosophy, 5 cognitive science) via `seed_service.py`. Reuses `create_book()` for dedup/tag normalization consistency. Empty state UI has "Seed Sample Library" button.
+- **Explanation generation (batch LLM):** `generate_explanations_batch()` sends up to 10 books + mood context to Claude (`claude-sonnet-4-20250514`, `max_tokens=1500`, `temperature=0.7`) with a system prompt that enforces structured JSON output. Validates `book_id` against sent book set, truncates at sentence boundary if >280 chars. Returns empty list on any failure (no API key, API error, parse error).
+- **Explanation system prompt:** Instructs Claude to return a JSON array of `{book_id, explanation, signals_used}`. Key constraints: 1-2 sentences under 250 chars, must reference user mood AND a book attribute, second person voice, valid signals vocabulary. "ONLY valid JSON, no markdown, no preamble" prevents markdown wrapping.
+- **Sentence-boundary truncation:** `_truncate_at_sentence(text, max_len)` scans backward from `max_len` for `.`, `!`, or `?`. Falls back to hard truncate with `...` if no sentence boundary found. Prompt says 250 chars, code enforces 280 — gives the LLM slack.
+- **Explanation caching:** `explanations` table keyed by `UNIQUE(book_id, mood_log_id)`. Same book gets different explanations per mood session. Upsert via `ON CONFLICT DO UPDATE`. Both FKs cascade on delete (books and mood_logs).
+- **Explanation status in mood response:** `MoodCheckInResponse` includes `explanation_status: str` — `"ready"` (generated + cached), `"failed"` (LLM error), or `"none"` (no books). Lightweight signaling without returning explanations in the mood response.
+- **Mood check-in explanation wiring:** `_generate_explanations_for_mood()` in mood router orchestrates synchronously: get ranked shelf → extract top 10 → batch generate via Claude → cache results. Uses deferred imports to avoid circular deps. Entire block wrapped in try/except — failures never break mood check-in.
+- **Ranked shelf with explanations:** `get_ranked_shelf()` calls `get_cached_explanations(book_ids, latest_mood.id)` after ranking and attaches `explanation` field to each `RankedBookResponse`. Returns `None` when no cached explanation exists.
+- **Explanation refresh endpoint:** `POST /api/v1/explanations/refresh` accepts `{book_ids: list[str]}` (min 1, max 10). Returns partial success: `{explanations: [...], failed: [...]}`. Fetches book data, uses latest mood context, generates via Claude, caches results.
+- **BookCard explanation display:** Shows italic explanation text with Framer Motion `AnimatePresence` fade-in when present. Shows "Generate explanation" link when `null`. Uses local state (`localExplanation`) with prop fallback (`book.explanation`) for optimistic updates without full shelf refetch. `e.stopPropagation()` prevents card navigation on link click.
+- **BookDetail explanation card:** Blue-tinted card above score breakdown with "Why read this now?" heading. Shows explanation text + Refresh/Generate button. `handleRefreshExplanation` calls refresh endpoint and updates local state. Explanation initialized from `rankedData` in `useEffect`.
+- **Graceful degradation (explanations):** No `ANTHROPIC_API_KEY` → `generate_explanations_batch()` returns `[]` → `explanation_status="failed"` → `explanation=null` in ranked shelf → BookCard shows "Generate explanation" link → refresh also returns `[]`. Core ranking never blocked.
+- **Streak tracking (singleton row + date logic):** `streaks` table has a single `id='default'` row seeded in `schema.sql`. `record_activity()` compares `last_active_date` to today: same day → no streak change (idempotent); yesterday or 2 days ago → increment (48h grace period); older → reset to 1. Counters (`total_check_ins`, `total_books_finished`) always increment regardless of streak change. Returns `StreakUpdate` with `streak_changed` and `reset` flags.
+- **Data-driven milestones:** `MILESTONE_DEFINITIONS` in `app/utils/milestones.py` — static dict of 9 milestones (5 streak, 3 books, 1 genre). `check_milestones()` is a pure function: takes current stats + achieved set, returns newly unlocked types. Adding a milestone = adding a dict entry. Naming convention (`streak_`, `books_`, `genre_explorer`) doubles as routing for which stat to compare.
+- **Milestone detection + recording:** `_check_and_record_milestones()` queries achieved milestone types from DB, passes to pure `check_milestones()`, INSERTs new ones, returns `list[MilestoneResponse]`. Separation keeps detection testable (7 pure function tests) and recording side-effect-free in the pure layer.
+- **Cross-cutting streak wiring (response piggyback):** Instead of a separate polling endpoint, milestone data rides along on existing responses. Mood check-in → `record_activity("check_in")` → `new_milestones` field on `MoodCheckInResponse`. Book finish → `record_activity("book_complete")` → `new_milestones` field on `BookUpdateResponse`. Zero additional API calls for the frontend.
+- **BookUpdateResponse (model inheritance):** Extends `BookResponse` with optional `new_milestones: list[MilestoneInfo]` field. Only PATCH returns this type; GET endpoints still return `BookResponse`. Keeps the base model clean while adding gamification data where relevant.
+- **Lightweight status query:** `get_book_status(book_id)` returns only the status column (`SELECT status FROM books WHERE id = ?`) without logging a "view" interaction. Used in the update handler to detect "newly finished" transitions without polluting interaction data.
+- **Expired streak (display vs. stored state):** `get_streak_status()` returns `current_streak = 0` when `last_active_date` is > 2 days ago, without modifying the DB. The actual reset to 1 happens on the next `record_activity()` call. Lazy evaluation — read functions present derived views, mutations happen in one centralized place.
+- **MilestoneInfo duplication:** Both `models/mood.py` and `models/book.py` define their own `MilestoneInfo` class (same shape) to avoid cross-module imports. Keeps each model file self-contained at the cost of a small DRY violation.
+- **Reading pace calculator:** `calculate_pace()` computes 3 metrics: books per month (total / months since first finish), avg days per book (from `start_reading` interaction to `finished_at`), and current book days (days since most recent book entered "reading"). Returns `ReadingPace` with nullable fields for missing data.
+- **Personal leaderboard:** `get_leaderboard()` computes 4 personal best records via separate SQL queries: longest streak (from streaks table), most books in a month (`GROUP BY strftime('%Y-%m', finished_at)`), most diverse month (COUNT DISTINCT tags), fastest read (min days from start_reading to finish). Returns `PersonalLeaderboard` with `list[LeaderboardRecord]`.
+- **Streak widget (conditional animation tiers):** `getFlameStyle()` returns size/color/glow/pulse based on streak thresholds (4/8/15/30). Discrete tiers create "level up" moments. Pulse uses Framer Motion `scale: [1, 1.15, 1]` on infinite repeat. Glow uses CSS `filter: drop-shadow()`. Progress bar shows next milestone completion percentage.
+- **Milestone celebration overlay:** Full-screen overlay with Framer Motion spring physics (`stiffness: 260, damping: 20`). Three animation layers: backdrop fade → card spring → staggered content (emoji bounce at 200ms, text fade at 400ms, confetti wave at 500ms + 100ms × index). Auto-dismiss via `setTimeout(4000)` with `clearTimeout` cleanup.
+- **Streak-at-risk detection:** Client-side date diff between `last_active_date` and today. Shows orange warning banner on Dashboard when diff is exactly 1 day (streak will expire tomorrow if no activity). Purely presentational — no backend endpoint needed.
 
 ## Key Files
 
@@ -110,11 +134,13 @@ npm run build
 | `backend/app/config.py` | Pydantic Settings (env vars) |
 | `backend/app/database.py` | Async SQLite connection, init_db, close_db |
 | `backend/app/auth.py` | Bearer token verification dependency |
-| `backend/app/routers/books.py` | Book CRUD REST endpoints (search, create, get, update, delete) |
+| `backend/app/routers/books.py` | Book CRUD REST endpoints + streak recording on book finish (returns BookUpdateResponse) |
 | `backend/app/routers/import_router.py` | CSV import endpoint (preview + execute modes) |
-| `backend/app/routers/mood.py` | Mood check-in endpoints (submit, latest, history) |
+| `backend/app/routers/mood.py` | Mood check-in endpoints (submit, latest, history) + explanation generation + streak recording |
 | `backend/app/routers/ranking.py` | Ranking config GET/PUT endpoints |
-| `backend/app/services/book_service.py` | Book business logic, CRUD, search aggregation, ranked shelf orchestration |
+| `backend/app/routers/explanations.py` | Explanation refresh endpoint (POST /api/v1/explanations/refresh) |
+| `backend/app/routers/streaks.py` | Streak status + leaderboard endpoints (GET /api/v1/streaks, GET /api/v1/streaks/leaderboard) |
+| `backend/app/services/book_service.py` | Book business logic, CRUD, search aggregation, ranked shelf orchestration, get_book_status (lightweight) |
 | `backend/app/services/openlibrary.py` | Open Library async search client (primary source) |
 | `backend/app/services/googlebooks.py` | Google Books async search client (fallback source) |
 | `backend/app/services/import_service.py` | Import orchestration: matching, dedup, bulk insert |
@@ -122,16 +148,21 @@ npm run build
 | `backend/app/services/ranking_engine.py` | Pure ranking function: 5 signals, weighted aggregation, sorting |
 | `backend/app/services/ranking_config_service.py` | Ranking config CRUD with weight normalization |
 | `backend/app/services/seed_service.py` | 15 curated seed books (classics, philosophy, cognitive science) |
+| `backend/app/services/explanation_service.py` | Claude batch explanation generation, sentence truncation, SQLite caching (upsert) |
+| `backend/app/services/streak_service.py` | Streak tracking, milestones, pace, leaderboard (record_activity, get_streak_status, calculate_pace, get_leaderboard) |
 | `backend/app/services/interaction_service.py` | Logs book view/status-change interactions |
-| `backend/app/models/book.py` | Pydantic models: BookCreate, BookUpdate, BookResponse, BookStatus |
+| `backend/app/models/book.py` | Pydantic models: BookCreate, BookUpdate, BookResponse, BookUpdateResponse, BookStatus, MilestoneInfo |
+| `backend/app/models/streak.py` | Pydantic models: StreakUpdate, StreakStatus, MilestoneResponse, NextMilestone, ReadingPace, LeaderboardRecord, PersonalLeaderboard |
 | `backend/app/models/import_models.py` | Pydantic models: MatchedBook, ImportPreview, ImportResult |
-| `backend/app/models/mood.py` | Pydantic models: MoodCheckInRequest, MoodVector, MoodLogResponse |
-| `backend/app/models/ranking.py` | Pydantic models: ScoreBreakdown, WeightedBreakdown, RankedBookResponse, RankingConfig |
+| `backend/app/models/mood.py` | Pydantic models: MoodCheckInRequest, MoodVector, MoodLogResponse, MilestoneInfo, MoodCheckInResponse |
+| `backend/app/models/ranking.py` | Pydantic models: ScoreBreakdown, WeightedBreakdown, RankedBookResponse (+ explanation field), RankingConfig |
+| `backend/app/models/explanation.py` | Pydantic models: BookExplanation, ExplanationResponse, ExplanationRefreshRequest/Response |
 | `backend/app/utils/csv_parser.py` | Goodreads CSV parsing, BOM handling, shelf filtering |
 | `backend/app/utils/mood_defaults.py` | Static emoji-to-mood fallback map (12 emojis + neutral) |
 | `backend/app/utils/scoring.py` | Pure scoring functions: recency decay, priority normalization, tag/genre similarity |
 | `backend/app/utils/tag_mood_map.py` | 35 tag-to-mood-vector mappings, centroid computation, cosine similarity |
-| `backend/schema.sql` | Full database schema (8 tables, 4 indexes, seed data) |
+| `backend/app/utils/milestones.py` | Milestone definitions (9 types) and pure detection function (check_milestones) |
+| `backend/schema.sql` | Full database schema (8 tables, 4 indexes, 2 seed rows) |
 | `backend/tests/conftest.py` | Shared test fixtures (in-memory DB, async HTTP client) |
 | `backend/tests/test_books_integration.py` | 33 integration tests (CRUD, duplicates, tags, search, auth) |
 | `backend/tests/test_import.py` | 13 import integration tests (preview, execute, dupes, edge cases) |
@@ -142,26 +173,33 @@ npm run build
 | `backend/tests/test_ranking_config.py` | 5 ranking config tests (defaults, normalization, persistence, auth) |
 | `backend/tests/test_ranking_engine.py` | 8 ranking engine tests (ordering, signals, breakdowns) |
 | `backend/tests/test_ranked_shelf.py` | 5 ranked shelf integration tests (with/without mood, filters) |
+| `backend/tests/test_explanations.py` | 23 explanation tests (truncation, batch generation, caching, upsert, refresh endpoint, auth) |
+| `backend/tests/test_streaks.py` | 32 streak tests (milestones pure function, streak service, status, pace, leaderboard, API, mood/book integration) |
 | `backend/tests/fixtures/goodreads_sample.csv` | Sample Goodreads export (10 rows, mixed shelves) |
 | `frontend/src/App.tsx` | React Router setup, Chakra provider, Toaster mount |
 | `frontend/src/api/client.ts` | Typed fetch wrapper with auth |
-| `frontend/src/api/books.ts` | Typed book API functions (searchBooks, addBook, getShelf, etc.) |
+| `frontend/src/api/books.ts` | Typed book API functions (searchBooks, addBook, getShelf, updateBook → BookUpdateResponse, refreshExplanations) |
 | `frontend/src/api/mood.ts` | Typed mood API functions (submitMood, getLatestMood, getMoodHistory) |
 | `frontend/src/api/ranking.ts` | Typed ranking config API functions (getRankingConfig, updateRankingConfig) |
-| `frontend/src/api/types.ts` | TypeScript types mirroring backend Pydantic models |
-| `frontend/src/pages/Dashboard.tsx` | Mood check-in, ranked shelf with animated reordering, status tabs |
+| `frontend/src/api/streaks.ts` | Typed streak API functions (getStreakStatus, getLeaderboard) |
+| `frontend/src/api/types.ts` | TypeScript types mirroring backend Pydantic models (+ streaks, milestones, leaderboard, pace types) |
+| `frontend/src/pages/Dashboard.tsx` | Mood check-in, ranked shelf, streak widget, milestone celebration, streak-at-risk banner |
+| `frontend/src/pages/StreakCenter.tsx` | Full streak stats page: hero flame, milestone grid, reading pace, personal leaderboard |
 | `frontend/src/pages/Settings.tsx` | Ranking weight sliders, half-life config, save/reset |
 | `frontend/src/pages/AddBook.tsx` | Tabbed view: debounced book search + import wizard |
-| `frontend/src/pages/BookDetail.tsx` | Full book detail, status/priority editing, score breakdown chart, delete |
-| `frontend/src/components/BookCard.tsx` | Book card with rank badge, top factor, score bar, cover, stars |
+| `frontend/src/pages/BookDetail.tsx` | Full book detail, status/priority editing, explanation card, score breakdown, milestone celebration on finish |
+| `frontend/src/components/BookCard.tsx` | Book card with rank badge, top factor, explanation display, score bar, cover, stars |
 | `frontend/src/components/ScoreBreakdown.tsx` | Recharts horizontal bar chart for 5 ranking signals |
 | `frontend/src/components/WeightSliders.tsx` | 5 weight sliders + half-life slider + normalization preview |
 | `frontend/src/components/ImportWizard.tsx` | 3-step import wizard (upload → preview → result) |
 | `frontend/src/components/MoodCheckIn.tsx` | Emoji grid, optional text, submit with collapse animation |
+| `frontend/src/components/StreakWidget.tsx` | Dashboard streak widget: flame with tier-based scaling, next milestone progress bar, pace stat |
+| `frontend/src/components/MilestoneCelebration.tsx` | Full-screen celebration overlay with spring animations, auto-dismiss, staggered confetti |
 | `frontend/src/components/Toaster.tsx` | Chakra v3 toast with render function pattern |
 | `frontend/src/hooks/useDebounce.ts` | Generic debounce hook (300ms for search) |
 | `frontend/src/hooks/useMood.ts` | Latest mood + history fetching with refetch |
 | `frontend/src/hooks/useShelf.ts` | Shelf data fetching with ranked mode support, returns RankedBook[] |
+| `frontend/src/hooks/useStreak.ts` | Streak status fetching with refetch callback |
 | `frontend/src/theme/index.ts` | Chakra v3 design tokens |
 | `docker-compose.yml` | Both services, health check, named volume |
 | `.github/workflows/ci.yml` | Lint, format, typecheck, test for both services |
@@ -172,7 +210,7 @@ Defined in `.env.example`:
 
 | Variable | Used By | Default |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Backend | (empty — mood check-in uses static fallback when unset) |
+| `ANTHROPIC_API_KEY` | Backend | (empty — mood check-in uses static fallback, explanations skipped when unset) |
 | `SHELFLIFE_API_TOKEN` | Backend + Frontend | `dev-token` |
 | `DATABASE_URL` | Backend | `sqlite:///data/shelflife.db` |
 | `LOG_LEVEL` | Backend | `INFO` |
