@@ -6,6 +6,7 @@ import {
   HStack,
   Heading,
   Image,
+  Skeleton,
   Stack,
   Text,
 } from "@chakra-ui/react";
@@ -129,7 +130,17 @@ export default function BookDetail() {
   if (loading) {
     return (
       <Box maxW="800px" mx="auto" p={6}>
-        <Text>Loading...</Text>
+        <Skeleton height="32px" width="120px" mb={4} />
+        <Flex gap={6} direction={{ base: "column", md: "row" }}>
+          <Skeleton width="180px" height="260px" borderRadius="md" flexShrink={0} />
+          <Stack gap={4} flex={1}>
+            <Skeleton height="28px" width="60%" />
+            <Skeleton height="20px" width="40%" />
+            <Skeleton height="80px" />
+            <Skeleton height="36px" width="80%" />
+            <Skeleton height="36px" width="60%" />
+          </Stack>
+        </Flex>
       </Box>
     );
   }

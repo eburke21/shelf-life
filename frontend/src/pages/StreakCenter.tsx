@@ -1,16 +1,15 @@
 import {
   Badge,
   Box,
-  Button,
   Flex,
   Grid,
   HStack,
   Heading,
+  Skeleton,
   Stack,
   Text,
 } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { getLeaderboard } from "../api/streaks";
 import type { LeaderboardRecord } from "../api/types";
 import { useStreak } from "../hooks/useStreak";
@@ -47,7 +46,6 @@ const RECORD_UNITS: Record<string, string> = {
 };
 
 export default function StreakCenter() {
-  const navigate = useNavigate();
   const { streak, loading } = useStreak();
   const [leaderboard, setLeaderboard] = useState<LeaderboardRecord[]>([]);
 
@@ -60,7 +58,20 @@ export default function StreakCenter() {
   if (loading || !streak) {
     return (
       <Box maxW="800px" mx="auto" p={6}>
-        <Text>Loading streak data...</Text>
+        <Skeleton height="32px" width="120px" mb={4} />
+        <Skeleton height="180px" borderRadius="xl" mb={6} />
+        <Skeleton height="24px" width="120px" mb={4} />
+        <Grid templateColumns={{ base: "repeat(2, 1fr)", md: "repeat(3, 1fr)" }} gap={3} mb={6}>
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <Skeleton key={i} height="100px" borderRadius="lg" />
+          ))}
+        </Grid>
+        <Skeleton height="24px" width="120px" mb={4} />
+        <Flex gap={4} flexWrap="wrap">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} flex={1} minW="140px" height="80px" borderRadius="lg" />
+          ))}
+        </Flex>
       </Box>
     );
   }
@@ -69,10 +80,6 @@ export default function StreakCenter() {
 
   return (
     <Box maxW="800px" mx="auto" p={6}>
-      <Button variant="ghost" mb={4} onClick={() => navigate("/")}>
-        &larr; Back to Shelf
-      </Button>
-
       {/* Hero */}
       <Flex
         direction="column"
@@ -110,7 +117,7 @@ export default function StreakCenter() {
         <Heading size="md" mb={4}>
           Milestones
         </Heading>
-        <Grid templateColumns="repeat(3, 1fr)" gap={3}>
+        <Grid templateColumns={{ base: "repeat(2, 1fr)", md: "repeat(3, 1fr)" }} gap={3}>
           {ALL_MILESTONES.map((m) => {
             const achieved = achievedTypes.has(m.type);
             const achievedData = streak.milestones.find(

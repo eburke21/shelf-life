@@ -16,6 +16,7 @@ import { AnimatePresence, LayoutGroup } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { seedLibrary } from "../api/books";
+import { showErrorToast } from "../utils/errorHandler";
 import type { MilestoneInfo, MoodCheckInResponse } from "../api/types";
 import BookCard from "../components/BookCard";
 import MilestoneCelebration from "../components/MilestoneCelebration";
@@ -78,11 +79,8 @@ function EmptyShelf({ onSeed }: { onSeed: () => void }) {
         type: "success",
       });
       onSeed();
-    } catch {
-      toaster.create({
-        title: "Failed to seed library",
-        type: "error",
-      });
+    } catch (err) {
+      showErrorToast(err, "Failed to seed library");
     } finally {
       setSeeding(false);
     }
@@ -181,7 +179,6 @@ export default function Dashboard() {
   );
   const { latest, history, refetch: refetchMood } = useMood();
   const { streak, refetch: refetchStreak } = useStreak();
-  const navigate = useNavigate();
   const [celebratingMilestone, setCelebratingMilestone] =
     useState<MilestoneInfo | null>(null);
 
@@ -306,28 +303,9 @@ export default function Dashboard() {
         </Box>
       )}
 
-      <Flex justify="space-between" align="center" mb={6}>
-        <Heading size="xl">Your Shelf</Heading>
-        {!isFirstVisit && (
-          <HStack gap={2}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate("/streaks")}
-            >
-              Streaks
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate("/settings")}
-            >
-              Settings
-            </Button>
-            <Button onClick={() => navigate("/add")}>Add Books</Button>
-          </HStack>
-        )}
-      </Flex>
+      <Heading size="xl" mb={6}>
+        Your Shelf
+      </Heading>
 
       {isFirstVisit ? (
         <EmptyShelf onSeed={refetch} />
