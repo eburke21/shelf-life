@@ -98,7 +98,7 @@ export default function BookCard({ book }: { book: RankedBook }) {
         borderRadius="lg"
         gap={4}
         align="flex-start"
-        bg="white"
+        bg="surface.card"
         shadow="sm"
         _hover={{ shadow: "md" }}
       >
