@@ -112,7 +112,7 @@ export default function MoodCheckIn({ onMoodSubmit }: MoodCheckInProps) {
       </Text>
 
       <Grid
-        templateColumns="repeat(4, 1fr)"
+        templateColumns={{ base: "repeat(3, 1fr)", md: "repeat(4, 1fr)" }}
         gap={2}
         mb={selectedEmoji ? 3 : 0}
       >

@@ -1,6 +1,7 @@
 import { ChakraProvider } from "@chakra-ui/react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
+import Layout from "./components/Layout";
 import { Toaster } from "./components/Toaster";
 import AddBook from "./pages/AddBook";
 import BookDetail from "./pages/BookDetail";
@@ -13,13 +14,15 @@ function App() {
   return (
     <ChakraProvider value={system}>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/add" element={<AddBook />} />
-          <Route path="/book/:id" element={<BookDetail />} />
-          <Route path="/streaks" element={<StreakCenter />} />
-          <Route path="/settings" element={<Settings />} />
-        </Routes>
+        <Layout>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/add" element={<AddBook />} />
+            <Route path="/book/:id" element={<BookDetail />} />
+            <Route path="/streaks" element={<StreakCenter />} />
+            <Route path="/settings" element={<Settings />} />
+          </Routes>
+        </Layout>
       </BrowserRouter>
       <Toaster />
     </ChakraProvider>
