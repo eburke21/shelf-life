@@ -9,6 +9,7 @@ services:
       - SHELFLIFE_API_TOKEN=${SHELFLIFE_API_TOKEN:-dev-token}
       - DATABASE_URL=${DATABASE_URL:-sqlite:///data/shelflife.db}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:5173}
     volumes:
       - shelflife-data:/app/data
     healthcheck:
@@ -20,10 +21,11 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        - VITE_API_TOKEN=${SHELFLIFE_API_TOKEN:-dev-token}
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
     ports:
       - "5173:5173"
-    environment:
-      - VITE_API_TOKEN=${SHELFLIFE_API_TOKEN:-dev-token}
     depends_on:
       backend:
         condition: service_healthy

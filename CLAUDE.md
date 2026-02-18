@@ -14,7 +14,7 @@ docker-compose.yml
 
 ## Current State
 
-Phase 7 complete (Gamification — Streaks, Milestones & Leaderboard). Daily activity streaks with 48h grace period, 9 data-driven milestones (streak + books + genre), personal leaderboard (longest streak, most books/month, most diverse month, fastest read), and reading pace calculator. Streak updates piggybacked on mood check-in and book finish responses. Milestone celebration overlay with spring animations. Streak widget on dashboard with flame scaling, progress bar, streak-at-risk warning. Full Streak Center page with stats, milestone grid, and leaderboard. 190 backend tests passing. Phases 8+ not started.
+Phase 8 complete (Polish, Error States, Responsive Design, Testing & Deployment). Centralized error handler with status code mapping. Skeleton loading states on BookDetail, StreakCenter, Settings. Persistent NavBar with active route highlighting, responsive emoji/milestone grids. Dark mode infrastructure (semantic tokens, custom `useColorMode` hook, Settings toggle). CORS middleware for split-domain deployment. Configurable `VITE_API_URL` for production. Multi-stage frontend Docker build. SPA routing via `vercel.json`. Full pipeline integration tests, E2E flow test, performance benchmarks. 201 backend tests passing. Deployment guide in `dev-docs/deploy.md`. Phases 9+ not started.
 
 Spec: `dev-docs/spec.md` | Plan: `dev-docs/plan.md` | Learnings: `dev-docs/key-learnings.md` | Progress: `dev-docs/progress.md`
 
@@ -24,7 +24,7 @@ Spec: `dev-docs/spec.md` | Plan: `dev-docs/plan.md` | Learnings: `dev-docs/key-l
 - **Frontend:** React 18, TypeScript, Vite, Chakra UI v3, Framer Motion, Recharts, React Router
 - **Database:** SQLite (schema in `backend/schema.sql`, no migration framework — idempotent `CREATE TABLE IF NOT EXISTS`)
 - **Package management:** uv (Python), npm (Node)
-- **Infrastructure:** Docker Compose, GitHub Actions CI
+- **Infrastructure:** Docker Compose, GitHub Actions CI, Vercel (frontend), Railway (backend)
 
 ## Running the Project
 
@@ -41,7 +41,7 @@ cd frontend && npm install && npm run dev
 
 ```bash
 # Backend (run from backend/)
-uv run pytest -v                          # 190 tests (auth, DB, API clients, integration, CSV import, mood, ranking, explanations, streaks)
+uv run pytest -v                          # 201 tests (auth, DB, API clients, integration, CSV import, mood, ranking, explanations, streaks, pipeline, e2e, performance)
 uv run ruff check app/ tests/
 uv run ruff format --check app/ tests/
 uv run mypy app/
@@ -125,12 +125,26 @@ npm run build
 - **Streak widget (conditional animation tiers):** `getFlameStyle()` returns size/color/glow/pulse based on streak thresholds (4/8/15/30). Discrete tiers create "level up" moments. Pulse uses Framer Motion `scale: [1, 1.15, 1]` on infinite repeat. Glow uses CSS `filter: drop-shadow()`. Progress bar shows next milestone completion percentage.
 - **Milestone celebration overlay:** Full-screen overlay with Framer Motion spring physics (`stiffness: 260, damping: 20`). Three animation layers: backdrop fade → card spring → staggered content (emoji bounce at 200ms, text fade at 400ms, confetti wave at 500ms + 100ms × index). Auto-dismiss via `setTimeout(4000)` with `clearTimeout` cleanup.
 - **Streak-at-risk detection:** Client-side date diff between `last_active_date` and today. Shows orange warning banner on Dashboard when diff is exactly 1 day (streak will expire tomorrow if no activity). Purely presentational — no backend endpoint needed.
+- **Centralized error handler:** `frontend/src/utils/errorHandler.ts` maps `ApiError` status codes and error codes to user-friendly messages. `getErrorMessage(error)` returns a string (for inline display); `showErrorToast(error)` wraps it in a toast. Handles `TypeError("Failed to fetch")` for network failures. Parameter type is `unknown` with `instanceof` narrowing cascade.
+- **Skeleton loading states:** Chakra UI `Skeleton` components replace "Loading..." text. Skeleton dimensions match real content shapes (book cover 180×260, title 60% width, author 40% width). Grid skeletons mirror responsive grid templates for consistent layout at all breakpoints.
+- **Layout + NavBar:** `Layout` component wraps all routes with `NavBar` + semantic `bg="surface.page"` + `minH="100vh"`. NavBar has 4 items (Shelf, Add, Streaks, Settings) with active route highlighting. Root path uses exact match; non-root uses `startsWith` prefix match. Icons-only on mobile, icons+labels on desktop.
+- **Responsive grids:** Chakra's object syntax `{{ base: 3, md: 4 }}` for mobile-first breakpoints. MoodCheckIn emoji grid: 3 cols mobile / 4 desktop. StreakCenter milestones: 2 cols mobile / 3 desktop.
+- **Dark mode (custom implementation):** Chakra v3 doesn't export `useColorMode`. Custom hook in `hooks/useColorMode.ts` uses CSS class toggling (`document.documentElement.classList.toggle("dark")`), `colorScheme` CSS property, localStorage persistence, and `prefers-color-scheme` system preference detection. Three-tier priority: explicit choice → system pref → light default.
+- **Semantic tokens:** Theme defines role-based tokens (`surface.page`, `surface.card`, `surface.muted`, `surface.accent`, `surface.info`, `surface.warning`, `border.default`, `text.brand`, `accent.primary`) with `_light`/`_dark` variants. Components use tokens (`bg="surface.card"`) instead of hardcoded colors. Incremental adoption — unconverted components work in light mode, need migration for dark mode.
+- **CORS middleware:** `CORSMiddleware` in `main.py` for split-domain Vercel + Railway deployment. Origins from `ALLOWED_ORIGINS` env var (comma-separated, defaults to `http://localhost:5173`). Must be added before routes are registered.
+- **Configurable API URL:** `VITE_API_URL` env var in frontend `client.ts`. Empty string (default) = relative URL via Vite dev proxy. Full URL (e.g., `https://xxx.railway.app`) = direct cross-origin. Baked into build at compile time via `import.meta.env` — requires rebuild on change. `importBooks()` in `books.ts` also reads `VITE_API_URL` separately for `FormData` uploads.
+- **Multi-stage frontend Docker build:** Stage 1 (builder) runs `npm ci` + `npm run build`. Stage 2 copies `dist/` to clean image with `serve@14` static server. `-s` flag enables SPA fallback. Reduces image from hundreds of MB to ~5 MB.
+- **SPA routing on Vercel:** `frontend/vercel.json` rewrites `(.*)` to `/index.html`. Vercel checks for real files first, then applies rewrite. React Router reads URL client-side. Equivalent to Docker `serve -s` and Vite dev server's built-in SPA fallback.
+- **Integration test hierarchy:** Unit (scoring, CSV) → service (mood, explanations) → pipeline (full ranking flow, 8 tests) → E2E (single user journey, 1 test) → performance (100-book benchmarks, 2 tests). Pipeline tests use shared helpers (`_add_book`, `_submit_mood`). E2E test covers import → add → mood → rank → finish → streak → re-rank → weight change → interaction verification.
+- **Performance tests:** `time.perf_counter()` for monotonic high-resolution timing. 100-book ranked shelf must complete under 500ms; 100-book unranked shelf under 200ms. Books seeded via direct SQL (not API) to isolate ranking performance from import speed.
+- **Auth boundary test:** Data-driven test iterates 11 protected endpoints, asserts all return 401 without auth header. Formatted assertion message (`f"{method} {path} should return 401"`) identifies which endpoint fails. Catches missing `Depends(verify_token)` on new routes.
+- **Docker Compose build args vs. env vars:** Backend uses `environment` (runtime, read by `os.environ`). Frontend uses `build.args` (compile-time, baked into JS bundle by Vite). `${VAR:-default}` syntax provides fallbacks for zero-config `docker compose up`.
 
 ## Key Files
 
 | File | Purpose |
 |---|---|
-| `backend/app/main.py` | FastAPI app, lifespan, health check, router registration |
+| `backend/app/main.py` | FastAPI app, lifespan, CORS middleware, health check, router registration |
 | `backend/app/config.py` | Pydantic Settings (env vars) |
 | `backend/app/database.py` | Async SQLite connection, init_db, close_db |
 | `backend/app/auth.py` | Bearer token verification dependency |
@@ -175,33 +189,44 @@ npm run build
 | `backend/tests/test_ranked_shelf.py` | 5 ranked shelf integration tests (with/without mood, filters) |
 | `backend/tests/test_explanations.py` | 23 explanation tests (truncation, batch generation, caching, upsert, refresh endpoint, auth) |
 | `backend/tests/test_streaks.py` | 32 streak tests (milestones pure function, streak service, status, pace, leaderboard, API, mood/book integration) |
+| `backend/tests/test_full_pipeline.py` | 8 pipeline integration tests (10-book ranking, mood rerank, weight effects, book finish + streak, auth boundary) |
+| `backend/tests/test_e2e_flow.py` | 1 comprehensive E2E test (import → add → mood → rank → finish → streak → re-rank → weights → interactions) |
+| `backend/tests/test_performance.py` | 2 performance benchmarks (100-book ranked shelf < 500ms, 100-book unranked < 200ms) |
 | `backend/tests/fixtures/goodreads_sample.csv` | Sample Goodreads export (10 rows, mixed shelves) |
-| `frontend/src/App.tsx` | React Router setup, Chakra provider, Toaster mount |
-| `frontend/src/api/client.ts` | Typed fetch wrapper with auth |
-| `frontend/src/api/books.ts` | Typed book API functions (searchBooks, addBook, getShelf, updateBook → BookUpdateResponse, refreshExplanations) |
+| `frontend/src/App.tsx` | React Router setup, Chakra provider, Layout wrapper, Toaster mount |
+| `frontend/src/api/client.ts` | Typed fetch wrapper with auth, configurable `VITE_API_URL` for production |
+| `frontend/src/api/books.ts` | Typed book API functions (searchBooks, addBook, getShelf, updateBook → BookUpdateResponse, refreshExplanations, importBooks with `VITE_API_URL`) |
 | `frontend/src/api/mood.ts` | Typed mood API functions (submitMood, getLatestMood, getMoodHistory) |
 | `frontend/src/api/ranking.ts` | Typed ranking config API functions (getRankingConfig, updateRankingConfig) |
 | `frontend/src/api/streaks.ts` | Typed streak API functions (getStreakStatus, getLeaderboard) |
 | `frontend/src/api/types.ts` | TypeScript types mirroring backend Pydantic models (+ streaks, milestones, leaderboard, pace types) |
-| `frontend/src/pages/Dashboard.tsx` | Mood check-in, ranked shelf, streak widget, milestone celebration, streak-at-risk banner |
-| `frontend/src/pages/StreakCenter.tsx` | Full streak stats page: hero flame, milestone grid, reading pace, personal leaderboard |
-| `frontend/src/pages/Settings.tsx` | Ranking weight sliders, half-life config, save/reset |
+| `frontend/src/pages/Dashboard.tsx` | Mood check-in, ranked shelf, streak widget, milestone celebration, streak-at-risk banner, error toasts |
+| `frontend/src/pages/StreakCenter.tsx` | Full streak stats page: hero flame, responsive milestone grid, reading pace, personal leaderboard, skeleton loading |
+| `frontend/src/pages/Settings.tsx` | Ranking weight sliders, half-life config, color mode toggle, skeleton loading |
 | `frontend/src/pages/AddBook.tsx` | Tabbed view: debounced book search + import wizard |
-| `frontend/src/pages/BookDetail.tsx` | Full book detail, status/priority editing, explanation card, score breakdown, milestone celebration on finish |
-| `frontend/src/components/BookCard.tsx` | Book card with rank badge, top factor, explanation display, score bar, cover, stars |
+| `frontend/src/pages/BookDetail.tsx` | Full book detail, status/priority editing, explanation card, score breakdown, milestone celebration on finish, skeleton loading |
+| `frontend/src/components/BookCard.tsx` | Book card with rank badge, top factor, explanation display, score bar, cover, stars, semantic token bg |
 | `frontend/src/components/ScoreBreakdown.tsx` | Recharts horizontal bar chart for 5 ranking signals |
 | `frontend/src/components/WeightSliders.tsx` | 5 weight sliders + half-life slider + normalization preview |
 | `frontend/src/components/ImportWizard.tsx` | 3-step import wizard (upload → preview → result) |
-| `frontend/src/components/MoodCheckIn.tsx` | Emoji grid, optional text, submit with collapse animation |
+| `frontend/src/components/MoodCheckIn.tsx` | Responsive emoji grid (3 cols mobile / 4 desktop), optional text, submit with collapse animation |
 | `frontend/src/components/StreakWidget.tsx` | Dashboard streak widget: flame with tier-based scaling, next milestone progress bar, pace stat |
 | `frontend/src/components/MilestoneCelebration.tsx` | Full-screen celebration overlay with spring animations, auto-dismiss, staggered confetti |
+| `frontend/src/components/NavBar.tsx` | Persistent top nav: ShelfLife brand, 4 route links, active route highlighting, responsive icons/labels |
+| `frontend/src/components/Layout.tsx` | Wraps all routes with NavBar + semantic page background + min-height viewport |
 | `frontend/src/components/Toaster.tsx` | Chakra v3 toast with render function pattern |
 | `frontend/src/hooks/useDebounce.ts` | Generic debounce hook (300ms for search) |
 | `frontend/src/hooks/useMood.ts` | Latest mood + history fetching with refetch |
 | `frontend/src/hooks/useShelf.ts` | Shelf data fetching with ranked mode support, returns RankedBook[] |
 | `frontend/src/hooks/useStreak.ts` | Streak status fetching with refetch callback |
-| `frontend/src/theme/index.ts` | Chakra v3 design tokens |
-| `docker-compose.yml` | Both services, health check, named volume |
+| `frontend/src/hooks/useColorMode.ts` | Custom dark mode hook: CSS class toggle, localStorage, system preference detection |
+| `frontend/src/utils/errorHandler.ts` | Centralized error-to-message mapping, `getErrorMessage()` + `showErrorToast()` |
+| `frontend/src/theme/index.ts` | Chakra v3 design tokens + semantic tokens for light/dark mode |
+| `docker-compose.yml` | Both services, health check, named volume, CORS + build args for production |
+| `frontend/vercel.json` | SPA rewrite rule for React Router on Vercel static hosting |
+| `frontend/Dockerfile` | Multi-stage production build: npm build → serve static dist |
+| `.env.example` | All environment variables with defaults and documentation |
+| `dev-docs/deploy.md` | Step-by-step Vercel + Railway deployment guide, troubleshooting, cost estimates |
 | `.github/workflows/ci.yml` | Lint, format, typecheck, test for both services |
 
 ## Environment Variables
@@ -215,4 +240,6 @@ Defined in `.env.example`:
 | `DATABASE_URL` | Backend | `sqlite:///data/shelflife.db` |
 | `LOG_LEVEL` | Backend | `INFO` |
 | `GOOGLE_BOOKS_API_KEY` | Backend | (empty — works without, lower rate limits) |
+| `ALLOWED_ORIGINS` | Backend | `http://localhost:5173` (comma-separated frontend URLs for CORS) |
 | `VITE_API_TOKEN` | Frontend | (must match `SHELFLIFE_API_TOKEN`) |
+| `VITE_API_URL` | Frontend | (empty — uses dev proxy; set to backend URL like `https://xxx.railway.app` for production) |

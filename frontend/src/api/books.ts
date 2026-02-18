@@ -70,6 +70,7 @@ export async function seedLibrary(): Promise<{ added: number; message: string }>
   });
 }
 
+const API_URL = import.meta.env.VITE_API_URL ?? "";
 const API_TOKEN = import.meta.env.VITE_API_TOKEN ?? "";
 
 export async function importBooks(
@@ -80,7 +81,7 @@ export async function importBooks(
   formData.append("file", file);
 
   const response = await fetch(
-    `/api/v1/books/import?preview=${preview}`,
+    `${API_URL}/api/v1/books/import?preview=${preview}`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${API_TOKEN}` },
