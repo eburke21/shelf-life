@@ -1,6 +1,6 @@
-# ShelfLife
+# 📚 ShelfLife
 
-**A personalized book ranking engine that surfaces the right book at the right time.**
+**A personalized book ranking engine that dynamically reorders your reading list based on mood, recency, priority, and genre diversity — with LLM-generated explanations for every recommendation. Built with FastAPI, React, TypeScript, and Claude API.**
 
 Everyone has a reading list that grows faster than they can read. Existing tools — Goodreads, Notion lists, spreadsheets — are flat, unsorted backlogs. They tell you *what* you want to read but never *when* or *why now*. ShelfLife fixes this with a multi-signal ranking engine that dynamically reorders your reading list based on mood, recency, priority, and genre diversity, with LLM-generated explanations for every recommendation.
 
