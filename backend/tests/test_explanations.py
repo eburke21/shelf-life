@@ -1,7 +1,7 @@
 """Tests for explanation generation, caching, and refresh endpoint."""
 
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -69,12 +69,13 @@ async def client():
 
 
 def _mock_claude_response(content: str) -> MagicMock:
+    """Create a mock AsyncAnthropic client whose messages.create awaits to a fixed response."""
     mock_client = MagicMock()
     mock_response = MagicMock()
     mock_content_block = MagicMock()
     mock_content_block.text = content
     mock_response.content = [mock_content_block]
-    mock_client.messages.create.return_value = mock_response
+    mock_client.messages.create = AsyncMock(return_value=mock_response)
     return mock_client
 
 
@@ -120,7 +121,7 @@ async def test_generate_batch_success(mock_settings):
     mock_client = _mock_claude_response(VALID_EXPLANATION_JSON)
 
     with patch(
-        "app.services.explanation_service.anthropic.Anthropic",
+        "app.services.explanation_service._get_client",
         return_value=mock_client,
     ):
         results = await generate_explanations_batch(
@@ -152,14 +153,16 @@ async def test_generate_batch_api_error(mock_settings):
     import anthropic as anthropic_module
 
     mock_client = MagicMock()
-    mock_client.messages.create.side_effect = anthropic_module.APIError(
-        message="Server error",
-        request=MagicMock(),
-        body=None,
+    mock_client.messages.create = AsyncMock(
+        side_effect=anthropic_module.APIError(
+            message="Server error",
+            request=MagicMock(),
+            body=None,
+        )
     )
 
     with patch(
-        "app.services.explanation_service.anthropic.Anthropic",
+        "app.services.explanation_service._get_client",
         return_value=mock_client,
     ):
         results = await generate_explanations_batch(
@@ -177,7 +180,7 @@ async def test_generate_batch_invalid_json(mock_settings):
     mock_client = _mock_claude_response("not valid json")
 
     with patch(
-        "app.services.explanation_service.anthropic.Anthropic",
+        "app.services.explanation_service._get_client",
         return_value=mock_client,
     ):
         results = await generate_explanations_batch(
@@ -195,7 +198,7 @@ async def test_generate_batch_non_list_json(mock_settings):
     mock_client = _mock_claude_response('{"not": "a list"}')
 
     with patch(
-        "app.services.explanation_service.anthropic.Anthropic",
+        "app.services.explanation_service._get_client",
         return_value=mock_client,
     ):
         results = await generate_explanations_batch(
@@ -227,7 +230,7 @@ async def test_generate_batch_filters_invalid_book_ids(mock_settings):
     mock_client = _mock_claude_response(bad_response)
 
     with patch(
-        "app.services.explanation_service.anthropic.Anthropic",
+        "app.services.explanation_service._get_client",
         return_value=mock_client,
     ):
         results = await generate_explanations_batch(
@@ -256,7 +259,7 @@ async def test_generate_batch_truncates_long_explanations(mock_settings):
     mock_client = _mock_claude_response(response)
 
     with patch(
-        "app.services.explanation_service.anthropic.Anthropic",
+        "app.services.explanation_service._get_client",
         return_value=mock_client,
     ):
         results = await generate_explanations_batch(
@@ -427,7 +430,7 @@ async def test_refresh_success(mock_settings, client: AsyncClient):
     mock_client = _mock_claude_response(explanation_json)
 
     with patch(
-        "app.services.explanation_service.anthropic.Anthropic",
+        "app.services.explanation_service._get_client",
         return_value=mock_client,
     ):
         resp = await client.post(

@@ -15,7 +15,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   deleteBook,
   getBook,
-  getShelf,
+  getRankedBook,
   refreshExplanations,
   updateBook,
 } from "../api/books";
@@ -23,13 +23,7 @@ import type { Book, BookStatus, MilestoneInfo, RankedBook } from "../api/types";
 import MilestoneCelebration from "../components/MilestoneCelebration";
 import ScoreBreakdown from "../components/ScoreBreakdown";
 import { toaster } from "../components/Toaster";
-
-const STATUS_OPTIONS: { value: BookStatus; label: string }[] = [
-  { value: "want_to_read", label: "Want to Read" },
-  { value: "reading", label: "Reading" },
-  { value: "finished", label: "Finished" },
-  { value: "abandoned", label: "Abandoned" },
-];
+import { STATUS_OPTIONS } from "../utils/displayConstants";
 
 export default function BookDetail() {
   const { id } = useParams<{ id: string }>();
@@ -52,18 +46,19 @@ export default function BookDetail() {
       .catch(() => setBook(null))
       .finally(() => setLoading(false));
 
-    getShelf(undefined, true)
-      .then((data) => {
-        const match = data.books.find((b) => b.id === id);
-        if (match && "weighted_breakdown" in match && match.weighted_breakdown) {
-          const ranked = match as RankedBook;
+    // Fetch only this book's ranked data (no longer pulls the entire shelf)
+    getRankedBook(id)
+      .then((ranked) => {
+        if (ranked.weighted_breakdown) {
           setRankedData(ranked);
           if (ranked.explanation) {
             setExplanation(ranked.explanation);
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        // No mood logged yet, or book not rankable — silent fall-through.
+      });
   }, [id]);
 
   const handleStatusChange = async (newStatus: BookStatus) => {

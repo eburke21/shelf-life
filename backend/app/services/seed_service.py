@@ -107,7 +107,6 @@ async def seed_library() -> int:
         try:
             await book_service.create_book(book)
             added += 1
-        except ValueError:
-            # Duplicate — skip silently
-            pass
+        except book_service.DuplicateBookError:
+            continue
     return added

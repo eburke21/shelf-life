@@ -1,4 +1,4 @@
-import { Box, Flex, Heading, Skeleton, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Heading, Skeleton, Stack, Text } from "@chakra-ui/react";
 import { useColorMode } from "../hooks/useColorMode";
 import { useEffect, useState } from "react";
 import { getRankingConfig, updateRankingConfig } from "../api/ranking";
@@ -8,6 +8,7 @@ import WeightSliders from "../components/WeightSliders";
 
 function ColorModeToggle() {
   const { colorMode, toggleColorMode } = useColorMode();
+  const isDark = colorMode === "dark";
 
   return (
     <Flex
@@ -22,22 +23,20 @@ function ColorModeToggle() {
           Appearance
         </Text>
         <Text fontSize="xs" color="fg.muted">
-          {colorMode === "dark" ? "Dark mode is on" : "Light mode is on"}
+          {isDark ? "Dark mode is on" : "Light mode is on"}
         </Text>
       </Box>
-      <Box
-        as="button"
+      {/* Real <Button> gives focus styles, keyboard handling, and aria-pressed for free. */}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
         onClick={toggleColorMode}
-        px={3}
-        py={1.5}
-        borderRadius="md"
-        fontSize="sm"
-        borderWidth="1px"
-        _hover={{ bg: "surface.muted" }}
-        transition="all 0.15s"
+        aria-pressed={isDark}
+        aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       >
-        {colorMode === "dark" ? "☀️ Light" : "🌙 Dark"}
-      </Box>
+        {isDark ? "☀️ Light" : "🌙 Dark"}
+      </Button>
     </Flex>
   );
 }

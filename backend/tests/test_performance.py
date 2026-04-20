@@ -51,12 +51,12 @@ async def _seed_100_books():
             (book_id, f"Book {i + 1}", f"Author {i + 1}", priority, now, now),
         )
 
-        for tag in tags:
+        for position, tag in enumerate(tags):
             tag_id = str(uuid.uuid4())
             await db.execute(
                 """INSERT OR IGNORE INTO book_tags
-                (id, book_id, tag, source) VALUES (?, ?, ?, 'api')""",
-                (tag_id, book_id, tag),
+                (id, book_id, tag, position, source) VALUES (?, ?, ?, ?, 'api')""",
+                (tag_id, book_id, tag, position),
             )
 
     await db.commit()

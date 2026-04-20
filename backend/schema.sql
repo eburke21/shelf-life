@@ -19,11 +19,14 @@ CREATE TABLE IF NOT EXISTS books (
     updated_at TEXT DEFAULT (datetime('now'))
 );
 
--- Tags/subjects associated with books (many-to-many)
+-- Tags/subjects associated with books (many-to-many).
+-- `position` preserves the order tags were applied (0 = primary genre).
+-- Without it, SQLite gives no row-order guarantee for SELECT without ORDER BY.
 CREATE TABLE IF NOT EXISTS book_tags (
     id TEXT PRIMARY KEY,
     book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
     tag TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
     source TEXT DEFAULT 'api',
     created_at TEXT DEFAULT (datetime('now')),
     UNIQUE(book_id, tag)
@@ -41,6 +44,7 @@ CREATE TABLE IF NOT EXISTS mood_logs (
     valence REAL NOT NULL,
     cognitive_load REAL NOT NULL,
     preferred_tags TEXT,
+    summary TEXT,
     raw_llm_response TEXT,
     created_at TEXT DEFAULT (datetime('now'))
 );

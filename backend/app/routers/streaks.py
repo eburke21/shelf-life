@@ -13,12 +13,12 @@ router = APIRouter(
 
 
 @router.get("", response_model=StreakStatus)
-async def get_streak_status():
+async def get_streak_status() -> StreakStatus:
     """Get full streak status including milestones, pace, and next milestone."""
     return await streak_service.get_streak_status()
 
 
 @router.get("/leaderboard", response_model=PersonalLeaderboard)
-async def get_leaderboard():
+async def get_leaderboard() -> PersonalLeaderboard:
     """Get personal best records."""
     return await streak_service.get_leaderboard()

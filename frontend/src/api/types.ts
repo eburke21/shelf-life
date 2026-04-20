@@ -169,6 +169,13 @@ export interface MilestoneInfo {
   description: string;
 }
 
+// MilestoneResponse extends MilestoneInfo with the timestamp it was achieved.
+// Backend returns the bare MilestoneInfo on mood/book endpoints (no timestamp
+// needed for celebrations) and the full Response shape from /streaks.
+export interface MilestoneResponse extends MilestoneInfo {
+  achieved_at: string;
+}
+
 export interface MoodCheckInResponse {
   mood_log_id: string;
   mood_vector: MoodVector;
@@ -192,13 +199,6 @@ export interface NextMilestone {
   label: string;
   progress: number;
   target: number;
-}
-
-export interface MilestoneResponse {
-  milestone_type: string;
-  label: string;
-  description: string;
-  achieved_at: string;
 }
 
 export interface StreakStatus {

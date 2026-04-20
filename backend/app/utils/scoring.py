@@ -3,6 +3,12 @@
 import math
 from datetime import UTC, datetime
 
+# Half-life decay constant: if score = e^(-k*t) is to halve at t = half_life,
+# then k = ln(2) / half_life. Using the named constant keeps the formula
+# self-documenting instead of leaving an unexplained 0.693 in the expression.
+_LN_2 = math.log(2)
+_SECONDS_PER_DAY = 86400
+
 
 def compute_recency_score(
     last_interaction: datetime,
@@ -10,8 +16,8 @@ def compute_recency_score(
 ) -> float:
     """Exponential decay: score halves every `half_life_days`."""
     now = datetime.now(UTC)
-    days_elapsed = (now - last_interaction).total_seconds() / 86400
-    return math.exp(-0.693 * days_elapsed / half_life_days)
+    days_elapsed = (now - last_interaction).total_seconds() / _SECONDS_PER_DAY
+    return math.exp(-_LN_2 * days_elapsed / half_life_days)
 
 
 def normalize_priority(priority: int) -> float:

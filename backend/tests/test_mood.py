@@ -1,7 +1,7 @@
 """Tests for mood check-in — interpretation, fallback, storage, and API."""
 
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -48,13 +48,13 @@ def test_all_12_emojis_mapped():
 
 
 def _mock_claude_response(content: str) -> MagicMock:
-    """Create a mock Anthropic client that returns given content."""
+    """Create a mock AsyncAnthropic client whose messages.create awaits to a fixed response."""
     mock_client = MagicMock()
     mock_response = MagicMock()
     mock_content_block = MagicMock()
     mock_content_block.text = content
     mock_response.content = [mock_content_block]
-    mock_client.messages.create.return_value = mock_response
+    mock_client.messages.create = AsyncMock(return_value=mock_response)
     return mock_client
 
 
@@ -75,7 +75,7 @@ async def test_interpret_mood_claude_success(mock_settings):
     mock_client = _mock_claude_response(VALID_MOOD_JSON)
 
     with patch(
-        "app.services.mood_service.anthropic.Anthropic",
+        "app.services.mood_service._get_client",
         return_value=mock_client,
     ):
         mood, raw, used_fallback = await interpret_mood("😤", "long day")
@@ -94,7 +94,7 @@ async def test_interpret_mood_invalid_json_falls_back(mock_settings):
     mock_client = _mock_claude_response("not valid json at all")
 
     with patch(
-        "app.services.mood_service.anthropic.Anthropic",
+        "app.services.mood_service._get_client",
         return_value=mock_client,
     ):
         mood, raw, used_fallback = await interpret_mood("😤")
@@ -107,22 +107,22 @@ async def test_interpret_mood_invalid_json_falls_back(mock_settings):
 @patch("app.services.mood_service.settings")
 async def test_interpret_mood_api_error_falls_back(mock_settings):
     mock_settings.anthropic_api_key = "test-key"
+
+    import anthropic as anthropic_module
+
     mock_client = MagicMock()
-    mock_client.messages.create.side_effect = Exception("API down")
-
-    with patch(
-        "app.services.mood_service.anthropic.Anthropic",
-        return_value=mock_client,
-    ):
-        # The generic Exception won't be caught by the specific handlers,
-        # so let's use the proper anthropic error
-        import anthropic as anthropic_module
-
-        mock_client.messages.create.side_effect = anthropic_module.APIError(
+    mock_client.messages.create = AsyncMock(
+        side_effect=anthropic_module.APIError(
             message="API down",
             request=MagicMock(),
             body=None,
         )
+    )
+
+    with patch(
+        "app.services.mood_service._get_client",
+        return_value=mock_client,
+    ):
         mood, raw, used_fallback = await interpret_mood("😤")
 
     assert used_fallback

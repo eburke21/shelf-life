@@ -168,10 +168,11 @@ async def _insert_book(
         (book_id, title, author, cover_url, page_count, open_library_key, now, now),
     )
 
-    for tag in tags:
+    for position, tag in enumerate(tags):
         await db.execute(
-            "INSERT OR IGNORE INTO book_tags (id, book_id, tag, source) VALUES (?, ?, ?, ?)",
-            (str(uuid.uuid4()), book_id, tag.strip().lower(), "import"),
+            "INSERT OR IGNORE INTO book_tags (id, book_id, tag, position, source) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (str(uuid.uuid4()), book_id, tag.strip().lower(), position, "import"),
         )
 
     return book_id

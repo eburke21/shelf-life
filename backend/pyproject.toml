@@ -34,6 +34,13 @@ asyncio_mode = "auto"
 
 [tool.mypy]
 python_version = "3.12"
-strict = false
+# Incremental strictness: tightened the rules that catch real bugs (untyped
+# defs, unused type-ignores, type-checking inside annotation-less functions)
+# without enabling the more cosmetic rules from full `strict = true`.
 warn_return_any = true
 warn_unused_configs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+no_implicit_optional = true
+disallow_untyped_defs = true
