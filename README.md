@@ -62,7 +62,7 @@ Every book shows its score breakdown — a bar chart of each signal's weighted c
 
 ## 🏗️ Architecture
 
-# TODO: add diagram
+<img width="4685" height="4646" alt="shelf-life-architecture" src="https://github.com/user-attachments/assets/6c632c7b-d0c1-46d9-a9e7-2832d71b8e4e" />
 
 **Key design decisions:**
 
@@ -197,8 +197,6 @@ The app deploys as two services:
 
 - ⚡ **Frontend** → [Vercel](https://vercel.com) (static SPA with `vercel.json` rewrite for React Router)
 - 🚂 **Backend** → [Railway](https://railway.app) (FastAPI + persistent volume for SQLite)
-
-See [`dev-docs/deploy.md`](dev-docs/deploy.md) for a step-by-step deployment guide.
 
 ---
 
