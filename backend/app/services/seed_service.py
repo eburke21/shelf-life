@@ -1,7 +1,12 @@
 """Seed data for populating an empty shelf with sample books."""
 
+import logging
+
+from app.database import get_db
 from app.models.book import BookCreate
 from app.services import book_service
+
+logger = logging.getLogger(__name__)
 
 SEED_BOOKS: list[BookCreate] = [
     # Classic novels
@@ -110,3 +115,33 @@ async def seed_library() -> int:
         except book_service.DuplicateBookError:
             continue
     return added
+
+
+async def seed_if_empty() -> int:
+    """Seed the library only when the books table is empty.
+
+    Safe to call on every startup: runs once on a fresh deploy, no-ops thereafter.
+    """
+    db = await get_db()
+    cursor = await db.execute("SELECT COUNT(*) FROM books")
+    row = await cursor.fetchone()
+    count = row[0] if row else 0
+    if count > 0:
+        return 0
+    added = await seed_library()
+    logger.info("Auto-seeded empty shelf with %d books", added)
+    return added
+
+
+if __name__ == "__main__":
+    import asyncio
+
+    from app.database import close_db, init_db
+
+    async def _main() -> None:
+        await init_db()
+        added = await seed_library()
+        print(f"Seeded {added} books (duplicates skipped)")
+        await close_db()
+
+    asyncio.run(_main())

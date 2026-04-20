@@ -7,11 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import close_db, init_db
 from app.routers import books, explanations, import_router, mood, ranking, streaks
+from app.services.seed_service import seed_if_empty
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await init_db()
+    await seed_if_empty()
     yield
     await close_db()
 

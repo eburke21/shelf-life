@@ -93,18 +93,39 @@ Backend runs on `http://localhost:8000`, frontend on `http://localhost:5173`.
 
 ### 💻 Local Development
 
+The repo ships with a `Makefile` wrapping the common workflows — run `make` (or `make help`) to see all targets.
+
+```bash
+cp .env.example .env          # edit with your values
+make install                  # uv sync + npm install
+
+make dev-backend              # terminal 1 — auto-reload on :8000
+make dev-frontend             # terminal 2 — Vite dev server on :5173
+```
+
+Prefer raw commands? Equivalent longhand:
+
 ```bash
 # Backend
-cd backend
-cp ../.env.example ../.env   # edit with your values
-uv sync
-uv run uvicorn app.main:app --reload --port 8000
+cd backend && uv sync && uv run uvicorn app.main:app --reload --port 8000
 
 # Frontend (new terminal)
-cd frontend
-npm install
-npm run dev
+cd frontend && npm install && npm run dev
 ```
+
+### 🌱 Seeding Sample Data
+
+A fresh deploy comes pre-populated: on startup, the backend's lifespan hook runs `seed_if_empty()`, which inserts 15 curated books (classic novels, philosophy, cognitive science) **only when the `books` table is empty** — so restarts never duplicate your shelf.
+
+For explicit control during dev:
+
+```bash
+make seed                     # seed the current DB (idempotent — skips duplicates)
+make reset-db                 # wipe the SQLite file (stop the backend first)
+make reset-and-seed           # wipe + reseed in one step, no server needed
+```
+
+The `seed` target runs `python -m app.services.seed_service` against the file-backed SQLite DB. To customize the sample library, edit the `SEED_BOOKS` list in [`backend/app/services/seed_service.py`](backend/app/services/seed_service.py).
 
 ### 🔐 Environment Variables
 
@@ -124,14 +145,12 @@ See [`.env.example`](.env.example) for full documentation.
 
 ## 🧪 Testing
 
-**205 backend tests + 13 frontend tests** covering unit, integration, pipeline, end-to-end, performance, and component layers:
+**209 backend tests + 13 frontend tests** covering unit, integration, pipeline, end-to-end, performance, and component layers:
 
 ```bash
-# Backend (pytest)
-cd backend && uv run pytest -v
-
-# Frontend (vitest)
-cd frontend && npm test
+make test                     # run both suites
+make test-backend             # pytest only
+make test-frontend            # vitest only
 ```
 
 ### 📊 Test Hierarchy
@@ -148,8 +167,16 @@ cd frontend && npm test
 ### 🔍 Linting & Type Checking
 
 ```bash
+make lint                     # ruff + mypy (backend) + eslint + tsc (frontend)
+make format                   # auto-fix backend formatting + lint issues
+make typecheck                # mypy + tsc only
+```
+
+Raw commands for per-tool invocation:
+
+```bash
 # Backend
-uv run ruff check app/ tests/        # lint
+uv run ruff check app/ tests/          # lint
 uv run ruff format --check app/ tests/ # format
 uv run mypy app/                       # type check (strict-ish: untyped defs, unused ignores)
 
@@ -174,7 +201,7 @@ shelf-life/
 │   │   ├── services/            # Business logic (ranking_engine, mood, explanations, etc.)
 │   │   ├── models/              # Pydantic request/response models
 │   │   └── utils/               # Pure functions (scoring, tag_mood_map, milestones)
-│   ├── tests/                   # 205 tests (conftest with in-memory SQLite)
+│   ├── tests/                   # 209 tests (conftest with in-memory SQLite)
 │   └── schema.sql               # 8 tables, 4 indexes, 2 seed rows
 ├── frontend/
 │   └── src/
