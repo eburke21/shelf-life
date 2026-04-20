@@ -11,9 +11,22 @@ import anthropic
 from app.config import settings
 from app.database import get_db
 from app.models.mood import MoodLogResponse, MoodVector
+from app.utils.llm_retry import call_with_retry
 from app.utils.mood_defaults import get_fallback_mood
 
 logger = logging.getLogger(__name__)
+
+# Lazy module-level AsyncAnthropic client. Built on first use, reused thereafter
+# so the underlying httpx.AsyncClient connection pool isn't recreated per request.
+_client: anthropic.AsyncAnthropic | None = None
+
+
+def _get_client() -> anthropic.AsyncAnthropic:
+    global _client
+    if _client is None:
+        _client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+    return _client
+
 
 MOOD_SYSTEM_PROMPT = """\
 You are a mood analysis engine for a book recommendation system. \
@@ -50,19 +63,27 @@ async def interpret_mood(
     if text:
         user_message += f" | Text: {text}"
 
+    client = _get_client()
     try:
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-        response = client.messages.create(
-            model="claude-sonnet-4-20250514",
-            max_tokens=300,
-            temperature=0.3,
-            system=MOOD_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": user_message}],
+        response = await call_with_retry(
+            lambda: client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=300,
+                temperature=0.3,
+                system=MOOD_SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": user_message}],
+            )
         )
         content_block = response.content[0]
         raw_text = content_block.text  # type: ignore[union-attr]
         parsed = json.loads(raw_text)
         mood = MoodVector(**parsed)
+        if not mood.summary:
+            logger.warning(
+                "Claude returned mood without 'summary' for emoji=%s — "
+                "explanations will use fallback text",
+                emoji,
+            )
         return mood, raw_text, False
 
     except (anthropic.APIError, anthropic.APITimeoutError) as e:
@@ -92,8 +113,8 @@ async def save_mood_log(
 
     await db.execute(
         """INSERT INTO mood_logs (id, emoji, text_input, energy, valence,
-           cognitive_load, preferred_tags, raw_llm_response, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           cognitive_load, preferred_tags, summary, raw_llm_response, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             log_id,
             emoji,
@@ -102,6 +123,7 @@ async def save_mood_log(
             mood.valence,
             mood.cognitive_load,
             json.dumps(mood.preferred_tags),
+            mood.summary,
             raw_llm_response,
             now,
         ),
@@ -151,6 +173,6 @@ def _row_to_response(row: Any) -> MoodLogResponse:
         valence=r["valence"],
         cognitive_load=r["cognitive_load"],
         preferred_tags=preferred_tags,
-        summary=None,
+        summary=r.get("summary"),
         created_at=r["created_at"],
     )

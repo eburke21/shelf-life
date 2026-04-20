@@ -30,8 +30,8 @@ docker-compose.override.yml
 .idea/
 *.swp
 *.swo
-dev-docs/
 .claude/
+dev-docs/
 docs/
 
 # OS

@@ -13,18 +13,7 @@ import { useEffect, useState } from "react";
 import { getLeaderboard } from "../api/streaks";
 import type { LeaderboardRecord } from "../api/types";
 import { useStreak } from "../hooks/useStreak";
-
-const MILESTONE_EMOJIS: Record<string, string> = {
-  streak_3: "🌱",
-  streak_7: "⚔️",
-  streak_14: "🎯",
-  streak_30: "👑",
-  streak_100: "💯",
-  books_5: "📚",
-  books_10: "🔟",
-  books_25: "🐛",
-  genre_explorer: "🧭",
-};
+import { DEFAULT_MILESTONE_EMOJI, MILESTONE_EMOJIS } from "../utils/displayConstants";
 
 const ALL_MILESTONES = [
   { type: "streak_3", label: "Getting Started", target: 3 },
@@ -136,7 +125,7 @@ export default function StreakCenter() {
                 textAlign="center"
               >
                 <Text fontSize="2xl" mb={1}>
-                  {MILESTONE_EMOJIS[m.type] ?? "🏆"}
+                  {MILESTONE_EMOJIS[m.type] ?? DEFAULT_MILESTONE_EMOJI}
                 </Text>
                 <Text fontWeight="semibold" fontSize="sm">
                   {m.label}

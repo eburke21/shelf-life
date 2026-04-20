@@ -1,6 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { getShelf } from "../api/books";
-import type { MoodContext, RankedBook } from "../api/types";
+import type { Book, MoodContext, RankedBook } from "../api/types";
+
+/**
+ * Normalize the union response (ShelfResponse | RankedShelfResponse) into a
+ * single RankedBook[] shape. The unranked path leaves all ranked-only fields
+ * as null so consumers can rely on a stable shape.
+ */
+function normalizeBook(b: Book | RankedBook): RankedBook {
+  const r = b as Partial<RankedBook> & Book;
+  return {
+    ...b,
+    rank: r.rank ?? null,
+    final_score: r.final_score ?? null,
+    score_breakdown: r.score_breakdown ?? null,
+    weighted_breakdown: r.weighted_breakdown ?? null,
+    top_factor: r.top_factor ?? null,
+    explanation: r.explanation ?? null,
+  };
+}
 
 export function useShelf(statusFilter?: string, ranked?: boolean) {
   const [books, setBooks] = useState<RankedBook[]>([]);
@@ -14,20 +32,7 @@ export function useShelf(statusFilter?: string, ranked?: boolean) {
     setError(null);
     try {
       const data = await getShelf(statusFilter, ranked);
-      const normalizedBooks: RankedBook[] = data.books.map((b) => ({
-        ...b,
-        rank: "rank" in b ? (b.rank as number | null) : null,
-        final_score:
-          "final_score" in b ? (b.final_score as number | null) : null,
-        score_breakdown:
-          "score_breakdown" in b ? b.score_breakdown ?? null : null,
-        weighted_breakdown:
-          "weighted_breakdown" in b ? b.weighted_breakdown ?? null : null,
-        top_factor: "top_factor" in b ? (b.top_factor as string | null) : null,
-        explanation:
-          "explanation" in b ? (b.explanation as string | null) : null,
-      }));
-      setBooks(normalizedBooks);
+      setBooks(data.books.map(normalizeBook));
       setTotal(data.total);
       setMoodContext(
         "mood_context" in data ? (data.mood_context ?? null) : null,
@@ -39,9 +44,28 @@ export function useShelf(statusFilter?: string, ranked?: boolean) {
     }
   }, [statusFilter, ranked]);
 
+  /**
+   * Optimistically update one book's explanation without refetching the whole
+   * shelf. Used by BookCard after a successful "Generate explanation" call so
+   * the displayed text is the single source of truth (the hook's state).
+   */
+  const setBookExplanation = useCallback((bookId: string, explanation: string) => {
+    setBooks((prev) =>
+      prev.map((b) => (b.id === bookId ? { ...b, explanation } : b)),
+    );
+  }, []);
+
   useEffect(() => {
     fetchBooks();
   }, [fetchBooks]);
 
-  return { books, total, loading, error, moodContext, refetch: fetchBooks };
+  return {
+    books,
+    total,
+    loading,
+    error,
+    moodContext,
+    refetch: fetchBooks,
+    setBookExplanation,
+  };
 }

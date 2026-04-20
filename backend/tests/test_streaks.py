@@ -1,6 +1,6 @@
 """Tests for streak tracking, milestones, pace, leaderboard, and integration."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -17,6 +17,11 @@ from app.services.streak_service import (
 from app.utils.milestones import MILESTONE_DEFINITIONS, check_milestones
 
 AUTH = {"Authorization": "Bearer dev-token"}
+
+
+def _today() -> date:
+    """UTC-based 'today' — mirrors streak_service to avoid tz drift in tests."""
+    return datetime.now(UTC).date()
 
 
 @pytest.fixture
@@ -89,7 +94,7 @@ async def test_consecutive_days_increment_streak():
     await record_activity("check_in")
     # Simulate yesterday by backdating last_active_date
     db = await get_db()
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (_today() - timedelta(days=1)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ? WHERE id = 'default'",
         (yesterday,),
@@ -106,7 +111,7 @@ async def test_48h_grace_period():
     """Two-day gap should still increment (grace period)."""
     await record_activity("check_in")
     db = await get_db()
-    two_days_ago = (date.today() - timedelta(days=2)).isoformat()
+    two_days_ago = (_today() - timedelta(days=2)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ? WHERE id = 'default'",
         (two_days_ago,),
@@ -122,7 +127,7 @@ async def test_72h_gap_resets_streak():
     """Three-day gap should reset the streak."""
     await record_activity("check_in")
     db = await get_db()
-    three_days_ago = (date.today() - timedelta(days=3)).isoformat()
+    three_days_ago = (_today() - timedelta(days=3)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ?, current_streak = 5 WHERE id = 'default'",
         (three_days_ago,),
@@ -137,7 +142,7 @@ async def test_72h_gap_resets_streak():
 async def test_streak_updates_longest():
     await record_activity("check_in")
     db = await get_db()
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (_today() - timedelta(days=1)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ?, current_streak = 9 WHERE id = 'default'",
         (yesterday,),
@@ -169,7 +174,7 @@ async def test_book_complete_increments_total():
 async def test_milestone_triggers_on_streak_3():
     """Streak reaching 3 should trigger the Getting Started milestone."""
     db = await get_db()
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (_today() - timedelta(days=1)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ?, current_streak = 2 WHERE id = 'default'",
         (yesterday,),
@@ -191,7 +196,7 @@ async def test_milestone_does_not_retrigger():
         """INSERT INTO milestones (id, milestone_type, achieved_at)
         VALUES ('m1', 'streak_3', '2026-01-01')"""
     )
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (_today() - timedelta(days=1)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ?, current_streak = 2 WHERE id = 'default'",
         (yesterday,),
@@ -225,7 +230,7 @@ async def test_streak_status_expired():
     """Streak should show 0 if last_active_date is > 2 days ago."""
     await record_activity("check_in")
     db = await get_db()
-    old_date = (date.today() - timedelta(days=5)).isoformat()
+    old_date = (_today() - timedelta(days=5)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ?, current_streak = 10 WHERE id = 'default'",
         (old_date,),
@@ -317,7 +322,7 @@ async def test_mood_checkin_increments_streak(client: AsyncClient):
 async def test_mood_checkin_returns_milestones(client: AsyncClient):
     """Streak reaching 3 via mood check-in should return milestones."""
     db = await get_db()
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (_today() - timedelta(days=1)).isoformat()
     await db.execute(
         "UPDATE streaks SET last_active_date = ?, current_streak = 2 WHERE id = 'default'",
         (yesterday,),
@@ -367,7 +372,7 @@ async def test_book_finish_returns_milestones(client: AsyncClient):
     db = await get_db()
     await db.execute(
         "UPDATE streaks SET total_books_finished = 4, last_active_date = ? WHERE id = 'default'",
-        (date.today().isoformat(),),
+        (_today().isoformat(),),
     )
     await db.commit()
 

@@ -7,6 +7,7 @@ import type {
   ExplanationRefreshResponse,
   ImportPreview,
   ImportResult,
+  RankedBook,
   RankedShelfResponse,
   SearchResponse,
   ShelfResponse,
@@ -39,6 +40,10 @@ export async function getShelf(
 
 export async function getBook(id: string): Promise<Book> {
   return apiFetch<Book>(`/books/${id}`);
+}
+
+export async function getRankedBook(id: string): Promise<RankedBook> {
+  return apiFetch<RankedBook>(`/books/${id}?ranked=true`);
 }
 
 export async function updateBook(

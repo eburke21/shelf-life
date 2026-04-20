@@ -19,13 +19,15 @@ services:
       retries: 3
 
   frontend:
+    # Production-style build: serves the built static bundle, not Vite dev server.
+    # For hot-reload dev, run `npm run dev` from the frontend/ directory directly.
     build:
       context: ./frontend
       args:
         - VITE_API_TOKEN=${SHELFLIFE_API_TOKEN:-dev-token}
         - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
     ports:
-      - "5173:5173"
+      - "5173:80"  # host:container — keeps the familiar localhost:5173 URL
     depends_on:
       backend:
         condition: service_healthy

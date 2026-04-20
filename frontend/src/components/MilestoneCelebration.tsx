@@ -2,18 +2,7 @@ import { Box, Flex, Heading, Text } from "@chakra-ui/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect } from "react";
 import type { MilestoneInfo } from "../api/types";
-
-const MILESTONE_EMOJIS: Record<string, string> = {
-  streak_3: "🌱",
-  streak_7: "⚔️",
-  streak_14: "🎯",
-  streak_30: "👑",
-  streak_100: "💯",
-  books_5: "📚",
-  books_10: "🔟",
-  books_25: "🐛",
-  genre_explorer: "🧭",
-};
+import { DEFAULT_MILESTONE_EMOJI, MILESTONE_EMOJIS } from "../utils/displayConstants";
 
 interface MilestoneCelebrationProps {
   milestone: MilestoneInfo | null;
@@ -83,7 +72,7 @@ export default function MilestoneCelebration({
                 }}
               >
                 <Text fontSize="5xl" mb={2}>
-                  {MILESTONE_EMOJIS[milestone.milestone_type] ?? "🏆"}
+                  {MILESTONE_EMOJIS[milestone.milestone_type] ?? DEFAULT_MILESTONE_EMOJI}
                 </Text>
               </motion.div>
 

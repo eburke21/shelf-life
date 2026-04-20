@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from app.database import get_db
+from app.database import get_db, transaction
 from app.models.book import (
     BookCreate,
     BookResponse,
@@ -15,6 +15,10 @@ from app.services import googlebooks, openlibrary
 from app.services.interaction_service import log_interaction
 
 MAX_TAGS_PER_BOOK = 20
+
+
+class DuplicateBookError(Exception):
+    """Raised when a book already exists on the shelf (by external key or title+author)."""
 
 
 def _normalize_tags(tags: list[str]) -> list[str]:
@@ -75,7 +79,7 @@ async def search_books(query: str, limit: int = 10) -> SearchResponse:
 
 
 async def create_book(book: BookCreate) -> BookResponse:
-    """Create a new book on the shelf. Raises ValueError on duplicate."""
+    """Create a new book on the shelf. Raises DuplicateBookError on duplicate."""
     db = await get_db()
 
     # Check for duplicates
@@ -84,14 +88,14 @@ async def create_book(book: BookCreate) -> BookResponse:
             "SELECT id FROM books WHERE open_library_key = ?", (book.open_library_key,)
         )
         if await cursor.fetchone():
-            raise ValueError("DUPLICATE_BOOK")
+            raise DuplicateBookError
 
     cursor = await db.execute(
         "SELECT id FROM books WHERE lower(title) = lower(?) AND lower(author) = lower(?)",
         (book.title, book.author),
     )
     if await cursor.fetchone():
-        raise ValueError("DUPLICATE_BOOK")
+        raise DuplicateBookError
 
     book_id = str(uuid.uuid4())
     now = _now_iso()
@@ -118,11 +122,12 @@ async def create_book(book: BookCreate) -> BookResponse:
         ),
     )
 
-    # Insert tags
-    for tag in tags:
+    # Insert tags with explicit position so primary genre (position=0) is deterministic
+    for position, tag in enumerate(tags):
         await db.execute(
-            "INSERT OR IGNORE INTO book_tags (id, book_id, tag, source) VALUES (?, ?, ?, 'api')",
-            (str(uuid.uuid4()), book_id, tag),
+            "INSERT OR IGNORE INTO book_tags (id, book_id, tag, position, source) "
+            "VALUES (?, ?, ?, ?, 'api')",
+            (str(uuid.uuid4()), book_id, tag, position),
         )
 
     await db.commit()
@@ -145,24 +150,38 @@ async def create_book(book: BookCreate) -> BookResponse:
 
 
 async def get_books(status: str | None = None) -> list[BookResponse]:
-    """Get all books, optionally filtered by status. Sorted by added_at DESC."""
+    """Get all books, optionally filtered by status. Sorted by added_at DESC.
+
+    Single LEFT JOIN query (no N+1) — collects rows then groups tags in memory.
+    """
     db = await get_db()
 
+    base_sql = """
+        SELECT b.*, bt.tag, bt.position
+        FROM books b
+        LEFT JOIN book_tags bt ON bt.book_id = b.id
+    """
     if status:
         cursor = await db.execute(
-            "SELECT * FROM books WHERE status = ? ORDER BY added_at DESC", (status,)
+            base_sql + " WHERE b.status = ? ORDER BY b.added_at DESC, bt.position ASC",
+            (status,),
         )
     else:
-        cursor = await db.execute("SELECT * FROM books ORDER BY added_at DESC")
+        cursor = await db.execute(base_sql + " ORDER BY b.added_at DESC, bt.position ASC")
 
     rows = await cursor.fetchall()
-    books: list[BookResponse] = []
 
+    # Group tags by book_id while preserving (a) book ordering by added_at DESC
+    # and (b) tag ordering by position ASC. dict insertion order is stable in Py3.7+.
+    grouped: dict[str, dict[str, Any]] = {}
     for row in rows:
-        tags = await _get_tags_for_book(row["id"])
-        books.append(_row_to_response(row, tags))
+        book_id = row["id"]
+        if book_id not in grouped:
+            grouped[book_id] = {"row": row, "tags": []}
+        if row["tag"] is not None:  # LEFT JOIN can produce NULL tags
+            grouped[book_id]["tags"].append(row["tag"])
 
-    return books
+    return [_row_to_response(g["row"], g["tags"]) for g in grouped.values()]
 
 
 async def get_book_status(book_id: str) -> str | None:
@@ -173,8 +192,13 @@ async def get_book_status(book_id: str) -> str | None:
     return row["status"] if row else None
 
 
-async def get_book(book_id: str) -> BookResponse | None:
-    """Get a single book by ID. Logs a view interaction."""
+async def get_book(book_id: str, log_view: bool = True) -> BookResponse | None:
+    """Get a single book by ID.
+
+    By default logs a "view" interaction (used for recency/analytics).
+    Pass log_view=False for internal reads that aren't user navigation
+    (e.g. explanation refresh) to avoid polluting interaction data.
+    """
     db = await get_db()
     cursor = await db.execute("SELECT * FROM books WHERE id = ?", (book_id,))
     row = await cursor.fetchone()
@@ -182,13 +206,19 @@ async def get_book(book_id: str) -> BookResponse | None:
     if row is None:
         return None
 
-    await log_interaction(book_id, "view")
+    if log_view:
+        await log_interaction(book_id, "view")
     tags = await _get_tags_for_book(book_id)
     return _row_to_response(row, tags)
 
 
 async def update_book(book_id: str, update: BookUpdate) -> BookResponse | None:
-    """Partially update a book. Logs interaction on status change."""
+    """Partially update a book. Logs interaction on status change.
+
+    Wraps the multi-statement write (UPDATE books + DELETE/INSERT tags)
+    in a single transaction so a failure mid-tag-replace doesn't leave
+    a book with half its tags.
+    """
     db = await get_db()
     cursor = await db.execute("SELECT * FROM books WHERE id = ?", (book_id,))
     row = await cursor.fetchone()
@@ -199,35 +229,34 @@ async def update_book(book_id: str, update: BookUpdate) -> BookResponse | None:
     now = _now_iso()
     old_status = row["status"]
 
-    # Build SET clause dynamically
-    updates: list[str] = ["last_interacted_at = ?", "updated_at = ?"]
-    params: list[str | int] = [now, now]
+    async with transaction() as tdb:
+        updates: list[str] = ["last_interacted_at = ?", "updated_at = ?"]
+        params: list[str | int] = [now, now]
 
-    if update.status is not None:
-        updates.append("status = ?")
-        params.append(update.status.value)
-        if update.status == "finished":
-            updates.append("finished_at = ?")
-            params.append(now)
+        if update.status is not None:
+            updates.append("status = ?")
+            params.append(update.status.value)
+            if update.status == "finished":
+                updates.append("finished_at = ?")
+                params.append(now)
 
-    if update.user_priority is not None:
-        updates.append("user_priority = ?")
-        params.append(update.user_priority)
+        if update.user_priority is not None:
+            updates.append("user_priority = ?")
+            params.append(update.user_priority)
 
-    params.append(book_id)
-    await db.execute(f"UPDATE books SET {', '.join(updates)} WHERE id = ?", params)
+        params.append(book_id)
+        await tdb.execute(f"UPDATE books SET {', '.join(updates)} WHERE id = ?", params)
 
-    # Handle tag updates
-    if update.tags is not None:
-        new_tags = _normalize_tags(update.tags)
-        await db.execute("DELETE FROM book_tags WHERE book_id = ?", (book_id,))
-        for tag in new_tags:
-            await db.execute(
-                "INSERT INTO book_tags (id, book_id, tag, source) VALUES (?, ?, ?, 'user')",
-                (str(uuid.uuid4()), book_id, tag),
-            )
-
-    await db.commit()
+        # Tag updates — full replacement, position assigned by insertion order
+        if update.tags is not None:
+            new_tags = _normalize_tags(update.tags)
+            await tdb.execute("DELETE FROM book_tags WHERE book_id = ?", (book_id,))
+            for position, tag in enumerate(new_tags):
+                await tdb.execute(
+                    "INSERT INTO book_tags (id, book_id, tag, position, source) "
+                    "VALUES (?, ?, ?, ?, 'user')",
+                    (str(uuid.uuid4()), book_id, tag, position),
+                )
 
     # Log interaction based on status change
     if update.status is not None and update.status.value != old_status:
@@ -258,22 +287,43 @@ async def delete_book(book_id: str) -> bool:
 
 
 async def get_recent_finished_genres(limit: int = 5) -> list[str]:
-    """Get primary genre (first tag) of recently finished books."""
+    """Get primary genre (position=0 tag) of recently finished books.
+
+    Single JOIN query: pulls each book's primary tag in one shot rather than
+    issuing one tag query per book.
+    """
     db = await get_db()
     cursor = await db.execute(
-        """SELECT b.id FROM books b
+        """SELECT bt.tag
+        FROM books b
+        JOIN book_tags bt ON bt.book_id = b.id AND bt.position = 0
         WHERE b.status = 'finished'
         ORDER BY b.finished_at DESC
         LIMIT ?""",
         (limit,),
     )
     rows = await cursor.fetchall()
-    genres = []
-    for row in rows:
-        tags = await _get_tags_for_book(row["id"])
-        if tags:
-            genres.append(tags[0].lower())
-    return genres
+    return [row["tag"].lower() for row in rows]
+
+
+async def get_ranked_book(book_id: str) -> object:
+    """Get a single book with its current ranking score.
+
+    Runs the ranking engine over the full shelf, then extracts the matching
+    entry. Cheaper than the frontend re-fetching the entire ranked shelf to
+    pull one book — keeps all the ranking logic on the backend.
+
+    Returns a `RankedBookResponse | None` (typed as `object` to avoid the
+    same circular-import issue as get_ranked_shelf).
+    """
+    from app.models.ranking import RankedShelfResponse
+
+    shelf = await get_ranked_shelf()
+    if isinstance(shelf, RankedShelfResponse):
+        for ranked in shelf.books:
+            if ranked.id == book_id:
+                return ranked
+    return None
 
 
 async def get_ranked_shelf(
@@ -377,7 +427,10 @@ async def get_ranked_shelf(
 
 async def _get_tags_for_book(book_id: str) -> list[str]:
     db = await get_db()
-    cursor = await db.execute("SELECT tag FROM book_tags WHERE book_id = ?", (book_id,))
+    cursor = await db.execute(
+        "SELECT tag FROM book_tags WHERE book_id = ? ORDER BY position ASC",
+        (book_id,),
+    )
     rows = await cursor.fetchall()
     return [row["tag"] for row in rows]
 

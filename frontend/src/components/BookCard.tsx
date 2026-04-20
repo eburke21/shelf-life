@@ -3,21 +3,15 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { refreshExplanations } from "../api/books";
-import type { RankedBook } from "../api/types";
+import type { BookStatus, RankedBook } from "../api/types";
+import { STATUS_META } from "../utils/displayConstants";
 
-const STATUS_COLORS: Record<string, string> = {
-  want_to_read: "blue",
-  reading: "green",
-  finished: "purple",
-  abandoned: "gray",
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  want_to_read: "Want to Read",
-  reading: "Reading",
-  finished: "Finished",
-  abandoned: "Abandoned",
-};
+interface BookCardProps {
+  book: RankedBook;
+  // Lifted state setter from useShelf — keeps the hook as the single source
+  // of truth so a parent refetch can't surface a stale local explanation.
+  onExplanationGenerated?: (bookId: string, explanation: string) => void;
+}
 
 const RANK_STYLES: Record<number, { bg: string; color: string }> = {
   1: { bg: "yellow.400", color: "yellow.900" },
@@ -61,12 +55,12 @@ function PriorityStars({ priority }: { priority: number }) {
   );
 }
 
-export default function BookCard({ book }: { book: RankedBook }) {
+export default function BookCard({ book, onExplanationGenerated }: BookCardProps) {
   const navigate = useNavigate();
-  const [localExplanation, setLocalExplanation] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
 
-  const explanation = localExplanation ?? book.explanation;
+  // book.explanation is the single source of truth (state lives in useShelf).
+  const explanation = book.explanation;
 
   const handleGenerateExplanation = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -74,8 +68,8 @@ export default function BookCard({ book }: { book: RankedBook }) {
     setGenerating(true);
     try {
       const result = await refreshExplanations([book.id]);
-      if (result.explanations.length > 0) {
-        setLocalExplanation(result.explanations[0].explanation);
+      if (result.explanations.length > 0 && onExplanationGenerated) {
+        onExplanationGenerated(book.id, result.explanations[0].explanation);
       }
     } catch {
       // Silently fail — user can try again
@@ -176,10 +170,10 @@ export default function BookCard({ book }: { book: RankedBook }) {
 
           <HStack mt={2} gap={2}>
             <Badge
-              colorPalette={STATUS_COLORS[book.status] ?? "gray"}
+              colorPalette={STATUS_META[book.status as BookStatus]?.color ?? "gray"}
               size="sm"
             >
-              {STATUS_LABELS[book.status] ?? book.status}
+              {STATUS_META[book.status as BookStatus]?.label ?? book.status}
             </Badge>
             <PriorityStars priority={book.user_priority} />
             {book.top_factor && (

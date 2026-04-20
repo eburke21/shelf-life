@@ -10,8 +10,20 @@ import anthropic
 from app.config import settings
 from app.database import get_db
 from app.models.explanation import BookExplanation, ExplanationResponse
+from app.utils.llm_retry import call_with_retry
 
 logger = logging.getLogger(__name__)
+
+# Lazy module-level AsyncAnthropic client (see mood_service for rationale).
+_client: anthropic.AsyncAnthropic | None = None
+
+
+def _get_client() -> anthropic.AsyncAnthropic:
+    global _client
+    if _client is None:
+        _client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+    return _client
+
 
 EXPLANATION_SYSTEM_PROMPT = """\
 You are a literary recommendation engine. Given a user's current mood and a list \
@@ -75,14 +87,16 @@ async def generate_explanations_batch(
         book_descriptions
     )
 
+    client = _get_client()
     try:
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-        response = client.messages.create(
-            model="claude-sonnet-4-20250514",
-            max_tokens=1500,
-            temperature=0.7,
-            system=EXPLANATION_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": user_message}],
+        response = await call_with_retry(
+            lambda: client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=1500,
+                temperature=0.7,
+                system=EXPLANATION_SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": user_message}],
+            )
         )
         raw_text = response.content[0].text  # type: ignore[union-attr]
         parsed = json.loads(raw_text)

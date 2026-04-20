@@ -1,7 +1,7 @@
 """Streak tracking service — daily activity streaks, milestones, pace, leaderboard."""
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from app.database import get_db
 from app.models.streak import (
@@ -31,9 +31,10 @@ async def record_activity(activity_type: str) -> StreakUpdate:
     row = await cursor.fetchone()
     assert row is not None  # Seeded in schema.sql
 
-    today = date.today()
+    now_utc = datetime.now(UTC)
+    today = now_utc.date()
     today_str = today.isoformat()
-    now_iso = datetime.now(UTC).isoformat()
+    now_iso = now_utc.isoformat()
 
     current_streak: int = row["current_streak"] or 0
     longest_streak: int = row["longest_streak"] or 0
@@ -45,7 +46,7 @@ async def record_activity(activity_type: str) -> StreakUpdate:
     was_reset = False
 
     if last_active:
-        last_active_date = date.fromisoformat(last_active)
+        last_active_date = datetime.fromisoformat(last_active).date()
         days_since = (today - last_active_date).days
 
         if days_since == 0:
@@ -149,17 +150,20 @@ async def _check_and_record_milestones(
 
 
 async def _count_unique_finished_genres() -> int:
-    """Count unique primary genres (first tag) across finished books."""
+    """Count unique primary genres (position=0 tag) across finished books.
+
+    Uses the same "primary genre = position 0" definition as ranking_engine
+    and book_service.get_recent_finished_genres for consistency.
+    """
     db = await get_db()
     cursor = await db.execute(
-        """SELECT DISTINCT bt.tag FROM books b
-        JOIN book_tags bt ON bt.book_id = b.id
-        WHERE b.status = 'finished'
-        GROUP BY b.id
-        HAVING bt.tag = MIN(bt.tag)"""
+        """SELECT COUNT(DISTINCT bt.tag) AS n
+        FROM books b
+        JOIN book_tags bt ON bt.book_id = b.id AND bt.position = 0
+        WHERE b.status = 'finished'"""
     )
-    rows = list(await cursor.fetchall())
-    return len(rows)
+    row = await cursor.fetchone()
+    return row["n"] if row else 0
 
 
 async def get_streak_status() -> StreakStatus:
@@ -172,8 +176,8 @@ async def get_streak_status() -> StreakStatus:
     # Check if streak has expired (gap > 48h since last_active_date)
     current_streak: int = row["current_streak"] or 0
     if row["last_active_date"]:
-        last_active = date.fromisoformat(row["last_active_date"])
-        days_since = (date.today() - last_active).days
+        last_active = datetime.fromisoformat(row["last_active_date"]).date()
+        days_since = (datetime.now(UTC).date() - last_active).days
         if days_since > 2:
             current_streak = 0
 

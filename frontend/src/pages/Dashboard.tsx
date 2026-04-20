@@ -32,6 +32,7 @@ const STATUS_TABS = [
   { value: "want_to_read", label: "Want to Read" },
   { value: "reading", label: "Reading" },
   { value: "finished", label: "Finished" },
+  { value: "abandoned", label: "Abandoned" },
 ];
 
 const GETTING_STARTED_STEPS = [
@@ -173,7 +174,7 @@ export default function Dashboard() {
     undefined,
   );
   const [ranked, setRanked] = useState(false);
-  const { books, total, loading, error, refetch } = useShelf(
+  const { books, total, loading, error, refetch, setBookExplanation } = useShelf(
     statusFilter,
     ranked,
   );
@@ -348,7 +349,11 @@ export default function Dashboard() {
                   <AnimatePresence mode="popLayout">
                     <Stack gap={3}>
                       {books.map((book) => (
-                        <BookCard key={book.id} book={book} />
+                        <BookCard
+                          key={book.id}
+                          book={book}
+                          onExplanationGenerated={setBookExplanation}
+                        />
                       ))}
                     </Stack>
                   </AnimatePresence>

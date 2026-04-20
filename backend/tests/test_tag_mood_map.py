@@ -63,6 +63,31 @@ async def test_mood_match_no_tags():
     assert score == 0.5
 
 
+async def test_mood_match_empty_tags_neutral():
+    """Empty tag list → neutral 0.5 (centroid returns None)."""
+    mood = MoodVector(energy=0.5, valence=0.5, cognitive_load=0.5)
+    assert compute_mood_match([], mood) == 0.5
+
+
+@pytest.mark.parametrize(
+    "mood",
+    [
+        MoodVector(energy=-1.0, valence=-1.0, cognitive_load=0.0),
+        MoodVector(energy=0.0, valence=0.0, cognitive_load=0.5),
+        MoodVector(energy=1.0, valence=1.0, cognitive_load=1.0),
+    ],
+    ids=["min", "neutral", "max"],
+)
+async def test_mood_match_unmapped_book_returns_neutral_regardless_of_mood(mood):
+    """Books with only unmapped tags get a constant 0.5 — no mood can sway them.
+
+    This documents the contract: an unmapped book is neither rewarded nor
+    penalized for the user's mood, so it ranks predictably between matched and
+    anti-matched books.
+    """
+    assert compute_mood_match(["totally_obscure_subject"], mood) == 0.5
+
+
 async def test_mood_match_focused_user_science():
     """High cognitive load mood + science book → high match."""
     mood = MoodVector(energy=0.4, valence=0.2, cognitive_load=0.8)

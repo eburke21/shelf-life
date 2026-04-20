@@ -49,14 +49,15 @@ export default function NavBar() {
                 key={item.path}
                 as="button"
                 onClick={() => navigate(item.path)}
+                aria-current={isActive ? "page" : undefined}
                 px={3}
                 py={2}
                 borderRadius="md"
                 fontSize="sm"
                 fontWeight={isActive ? "semibold" : "normal"}
-                color={isActive ? "navy" : "fg.muted"}
-                bg={isActive ? "gray.100" : "transparent"}
-                _hover={{ bg: "gray.50" }}
+                color={isActive ? "text.brand" : "fg.muted"}
+                bg={isActive ? "surface.muted" : "transparent"}
+                _hover={{ bg: "surface.muted" }}
                 transition="all 0.15s"
                 display="flex"
                 alignItems="center"

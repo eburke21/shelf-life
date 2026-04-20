@@ -16,7 +16,7 @@ MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
 async def import_books(
     file: UploadFile,
     preview: bool = Query(default=True),
-):
+) -> ImportPreview | ImportResult:
     # Validate file type
     if file.filename and not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are accepted")

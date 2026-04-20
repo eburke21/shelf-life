@@ -7,7 +7,7 @@ import {
   Text,
 } from "@chakra-ui/react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { submitMood } from "../api/mood";
 import type { MoodCheckInResponse } from "../api/types";
 import { toaster } from "./Toaster";
@@ -38,8 +38,27 @@ export default function MoodCheckIn({ onMoodSubmit }: MoodCheckInProps) {
   const [submitting, setSubmitting] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
+  // Track the collapse timer so a rapid re-submit (or unmount) cancels the
+  // previous one — otherwise we leak timers and risk setState on unmounted.
+  const collapseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (collapseTimerRef.current !== null) {
+        window.clearTimeout(collapseTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleSubmit = async () => {
     if (!selectedEmoji) return;
+
+    // Cancel any pending collapse from a previous submit.
+    if (collapseTimerRef.current !== null) {
+      window.clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
+
     setSubmitting(true);
     try {
       const response = await submitMood(
@@ -64,8 +83,11 @@ export default function MoodCheckIn({ onMoodSubmit }: MoodCheckInProps) {
         });
       }
 
-      // Brief display then collapse
-      setTimeout(() => setCollapsed(true), 1500);
+      // Brief display then collapse — cancellable on resubmit/unmount.
+      collapseTimerRef.current = window.setTimeout(() => {
+        setCollapsed(true);
+        collapseTimerRef.current = null;
+      }, 1500);
     } catch {
       toaster.create({
         title: "Check-in failed",
